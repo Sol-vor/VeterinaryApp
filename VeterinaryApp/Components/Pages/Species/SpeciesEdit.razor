@@ -1,0 +1,104 @@
+﻿@page "/admin/species/edit/{Id:int?}"
+@using Microsoft.AspNetCore.Authorization
+@using System.ComponentModel.DataAnnotations
+@using VeterinaryApp.Data
+@using Microsoft.EntityFrameworkCore
+@inject ApplicationDbContext Db
+@inject NavigationManager Navigation
+@rendermode InteractiveServer
+
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>@(IsEdit ? "Редактировать вид" : "Добавить вид")</PageTitle>
+
+<h1>@(IsEdit ? "Редактировать вид" : "Добавить вид")</h1>
+
+@if (errorMessage != null)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+<EditForm Model="Input" method="post" OnValidSubmit="SaveSpecies" FormName="species-edit">
+    <DataAnnotationsValidator />
+
+    <div class="form-group mb-3">
+        <label for="speciesName" class="form-label">Название вида</label>
+        <InputText @bind-Value="Input.SpeciesName" class="form-control" id="speciesName" placeholder="Например: Собака" />
+        <ValidationMessage For="() => Input.SpeciesName" class="text-danger" />
+    </div>
+
+    <button type="submit" class="btn btn-primary">Сохранить</button>
+    <a href="/admin/species" class="btn btn-secondary ms-2">Отмена</a>
+</EditForm>
+
+@code {
+    [Parameter]
+    public int? Id { get; set; }
+
+    // InputModel содержит простые поля формы
+    [SupplyParameterFromForm(FormName = "species-edit")]
+    private InputModel Input { get; set; } = new();
+
+    private bool IsEdit => Id.HasValue;
+    private string? errorMessage;
+
+    // Загружаем данные в форму при открытии страницы
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Id.HasValue)
+        {
+            var existing = await Db.Species.FindAsync(Id.Value);
+            if (existing != null)
+            {
+                Input.SpeciesName = existing.SpeciesName;
+            }
+            else
+            {
+                errorMessage = "Вид не найден.";
+            }
+        }
+    }
+
+    private async Task SaveSpecies()
+    {
+        //Проверяем уникальность названия
+        var exists = await Db.Species
+            .AnyAsync(s => s.SpeciesName.ToLower() == Input.SpeciesName.ToLower()
+                && s.SpeciesId != (Id ?? 0));
+
+        if (exists)
+        {
+            errorMessage = $"Вид '{Input.SpeciesName}' уже существует.";
+            return;
+        }
+
+        if (IsEdit && Id.HasValue)
+        {
+            // Находим существующую запись в БД
+            var species = await Db.Species.FindAsync(Id.Value);
+            if (species != null)
+            {
+                // Обновляем поле
+                species.SpeciesName = Input.SpeciesName;
+                // Сохраняем 
+                await Db.SaveChangesAsync();
+            }
+        }
+        else
+        {
+            // Добавление нового
+            Db.Species.Add(new Species { SpeciesName = Input.SpeciesName });
+            await Db.SaveChangesAsync();
+        }
+
+        // Возврат к списку
+        Navigation.NavigateTo("/admin/species");
+    }
+
+    private sealed class InputModel
+    {
+        [Required(ErrorMessage = "Введите название вида.")]
+        [StringLength(50, ErrorMessage = "Название не должно быть длиннее 50 символов.")]
+        public string SpeciesName { get; set; } = string.Empty;
+    }
+}

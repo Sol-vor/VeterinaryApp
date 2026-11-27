@@ -4,12 +4,15 @@ using Microsoft.EntityFrameworkCore;
 using VeterinaryApp.Components;
 using VeterinaryApp.Components.Account;
 using VeterinaryApp.Data;
+using VeterinaryApp.Data.Helpers;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+
+builder.Services.AddScoped<FileUploadHelper>();
 
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddScoped<IdentityUserAccessor>();
@@ -28,7 +31,19 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlServer(connectionString));
 builder.Services.AddDatabaseDeveloperPageExceptionFilter();
 
-builder.Services.AddIdentityCore<ApplicationUser>(options => options.SignIn.RequireConfirmedAccount = true)
+builder.Services.AddIdentityCore<ApplicationUser>(options => 
+{
+
+    options.SignIn.RequireConfirmedAccount = false;   // подтверждения по email нет
+    options.Password.RequireNonAlphanumeric = false;  // смягчаем правила пароля
+    options.Password.RequireLowercase = false; // Не требуем строчные
+    options.Password.RequireUppercase = false;
+    options.Password.RequiredLength = 6;
+
+    options.Password.RequireDigit = true;
+})
+    .AddRoles<IdentityRole>()  // включает роли
+    .AddErrorDescriber<RuIdentityErrorDescriber>()
     .AddEntityFrameworkStores<ApplicationDbContext>()
     .AddSignInManager()
     .AddDefaultTokenProviders();
@@ -60,5 +75,10 @@ app.MapRazorComponents<App>()
 
 // Add additional endpoints required by the Identity /Account Razor components.
 app.MapAdditionalIdentityEndpoints();
+
+using (var scope = app.Services.CreateScope())
+{
+    await RegistInitializer.CreateRol(scope.ServiceProvider);
+}
 
 app.Run();

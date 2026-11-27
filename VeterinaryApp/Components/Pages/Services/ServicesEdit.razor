@@ -1,0 +1,137 @@
+﻿@page "/admin/services/edit/{Id:int?}"
+@using Microsoft.AspNetCore.Authorization
+@using System.ComponentModel.DataAnnotations
+@using VeterinaryApp.Data
+@using Microsoft.EntityFrameworkCore
+@inject ApplicationDbContext Db
+@inject NavigationManager Navigation
+@rendermode InteractiveServer
+
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>@(IsEdit ? "Редактировать услугу" : "Добавить услугу")</PageTitle>
+
+<h1>@(IsEdit ? "Редактировать услугу" : "Добавить услугу")</h1>
+
+@if (errorMessage != null)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+<EditForm Model="Input" method="post" OnValidSubmit="SaveService" FormName="service-edit">
+    <DataAnnotationsValidator />
+
+    <div class="form-group mb-3">
+        <label for="serviceName" class="form-label">Название услуги</label>
+        <InputText @bind-Value="Input.ServiceName" class="form-control" id="serviceName" placeholder="Например: Вакцинация" />
+        <ValidationMessage For="() => Input.ServiceName" class="text-danger" />
+    </div>
+
+    <div class="form-group mb-3">
+        <label for="duration" class="form-label">Длительность (минут)</label>
+        <InputNumber @bind-Value="Input.DurationMinutes" class="form-control" id="duration" min="1" />
+        <ValidationMessage For="() => Input.DurationMinutes" class="text-danger" />
+    </div>
+
+    <div class="form-group mb-3">
+        <label for="price" class="form-label">Цена (₽)</label>
+        <InputNumber @bind-Value="Input.Price" class="form-control" id="price" min="0.01" />
+        <ValidationMessage For="() => Input.Price" class="text-danger" />
+    </div>
+
+    <div class="form-group mb-3">
+        <label for="description" class="form-label">Описание (необязательно)</label>
+        <InputTextArea @bind-Value="Input.Description" class="form-control" id="description" rows="3" />
+        <ValidationMessage For="() => Input.Description" class="text-danger" />
+    </div>
+
+    <button type="submit" class="btn btn-primary">Сохранить</button>
+    <a href="/services" class="btn btn-secondary ms-2">Отмена</a>
+</EditForm>
+
+@code {
+        [Parameter]
+        public int? Id { get; set; }
+
+        [SupplyParameterFromForm(FormName = "service-edit")]
+        private InputModel Input { get; set; } = new();
+
+    private bool IsEdit => Id.HasValue;
+    private string? errorMessage;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Id.HasValue)
+        {
+            var existing = await Db.Services.FindAsync(Id.Value);
+            if (existing != null)
+            {
+                Input.ServiceName = existing.ServiceName;
+                Input.DurationMinutes = existing.DurationMinutes;
+                Input.Price = existing.Price;
+                Input.Description = existing.Description ?? "";
+            }
+            else
+            {
+                errorMessage = "Услуга не найдена.";
+            }
+        }
+    }
+
+    private async Task SaveService()
+    {
+        // Проверка на дубликат названия
+        var exists = await Db.Services
+            .AnyAsync(s => s.ServiceName.ToLower() == Input.ServiceName.ToLower()
+                && s.ServiceId != (Id ?? 0));
+
+        if (exists)
+        {
+            errorMessage = $"Услуга '{Input.ServiceName}' уже существует.";
+            return;
+        }
+
+        if (IsEdit && Id.HasValue)
+        {
+            var service = await Db.Services.FindAsync(Id.Value);
+            if (service != null)
+            {
+                service.ServiceName = Input.ServiceName;
+                service.DurationMinutes = Input.DurationMinutes;
+                service.Price = Input.Price;
+                service.Description = string.IsNullOrWhiteSpace(Input.Description) ? null : Input.Description;
+                await Db.SaveChangesAsync();
+            }
+        }
+        else
+        {
+            Db.Services.Add(new Service
+            {
+                ServiceName = Input.ServiceName,
+                DurationMinutes = Input.DurationMinutes,
+                Price = Input.Price,
+                Description = string.IsNullOrWhiteSpace(Input.Description) ? null : Input.Description
+            });
+            await Db.SaveChangesAsync();
+        }
+
+        Navigation.NavigateTo("/services");
+    }
+
+    private sealed class InputModel
+    {
+        [Required(ErrorMessage = "Введите название услуги.")]
+        [StringLength(150, ErrorMessage = "Название не должно быть длиннее 150 символов.")]
+        public string ServiceName { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Укажите длительность.")]
+        [Range(1, 1000, ErrorMessage = "Длительность должна быть от 1 до 1000 минут.")]
+        public int DurationMinutes { get; set; }
+
+        [Required(ErrorMessage = "Укажите цену.")]
+        [Range(0.01, 1000000, ErrorMessage = "Цена должна быть больше 0.")]
+        public decimal Price { get; set; }
+
+        public string? Description { get; set; }
+    }
+}

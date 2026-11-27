@@ -1,0 +1,85 @@
+﻿@page "/admin/specializations"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using VeterinaryApp.Data
+@inject ApplicationDbContext Db
+@inject NavigationManager Navigation
+
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>Специализации</PageTitle>
+
+<h1>Специализации врачей</h1>
+
+<p>
+    <NavLink class="btn btn-primary" href="/admin/specializations/edit">Добавить специализацию</NavLink>
+</p>
+
+@if (errorMessage != null)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+@if (specializationsList == null)
+{
+    <p><em>Загрузка...</em></p>
+}
+else if (specializationsList.Count == 0)
+{
+    <p>Специализации не добавлены.</p>
+}
+else
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Название специализации</th>
+                <th>Действия</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var spec in specializationsList)
+            {
+                <tr>
+                    <td>@spec.SpecializationName</td>
+                    <td>
+                        <a href="/admin/specializations/edit/@spec.SpecializationId" class="btn btn-sm btn-warning">Редактировать</a>
+                        <button type="button" class="btn btn-sm btn-danger" @onclick="() => DeleteSpecialization(spec.SpecializationId)">Удалить</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<Specialization>? specializationsList;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        specializationsList = await Db.Specializations.ToListAsync();
+    }
+
+    private async Task DeleteSpecialization(int specId)
+    {
+        errorMessage = null;
+        var spec = await Db.Specializations.FindAsync(specId);
+        if (spec == null) return;
+
+        // Проверяем, есть ли врачи с этой специализацией
+        var hasDoctors = await Db.Doctors.AnyAsync(d => d.SpecializationId == specId);
+
+        if (hasDoctors)
+        {
+            errorMessage = $"Нельзя удалить специализацию '{spec.SpecializationName}', так как есть врачи с этой специализацией.";
+        }
+        else
+        {
+            Db.Specializations.Remove(spec);
+            await Db.SaveChangesAsync();
+            specializationsList = await Db.Specializations.ToListAsync();
+        }
+    }
+}

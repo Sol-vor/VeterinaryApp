@@ -1,0 +1,133 @@
+﻿@page "/doctors"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using VeterinaryApp.Data
+@inject ApplicationDbContext Db
+@inject NavigationManager Navigation
+@inject VeterinaryApp.Data.Helpers.FileUploadHelper FileUpload
+
+<PageTitle>Наши врачи</PageTitle>
+
+<h1>Наши врачи</h1>
+
+<AuthorizeView Roles="Admin">
+<p>
+    <NavLink class="btn btn-primary" href="/admin/doctors/edit">Добавить врача</NavLink>
+</p>
+</AuthorizeView>
+
+@if (errorMessage != null)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+@if (doctorsList == null)
+{
+    <p><em>Загрузка...</em></p>
+}
+else if (doctorsList.Count == 0)
+{
+    <p>Врачи не добавлены.</p>
+}
+else
+{
+    <div class="row row-cols-1 row-cols-md-3 g-4">
+        @foreach (var doctor in doctorsList)
+        {
+            <div class="col">
+                <div class="card h-100">
+                    @if (!string.IsNullOrEmpty(doctor.PhotoUrl))
+                    {
+                        <img src="@doctor.PhotoUrl" class="card-img-top" alt="@doctor.FullName"
+                             style="height: 250px; object-fit: cover;" />
+                    }
+                    else
+                    {
+                        <div class="card-img-top bg-light d-flex align-items-center justify-content-center"
+                             style="height: 250px;">
+                            <span class="text-muted">Нет фото</span>
+                        </div>
+                    }
+                    <div class="card-body">
+                        <h5 class="card-title">@doctor.FullName</h5>
+                        <p class="card-text">
+                            <strong>Специализация:</strong> @(doctor.Specialization?.SpecializationName ?? "—")
+                        </p>
+                        @if (!string.IsNullOrEmpty(doctor.Description))
+                        {
+                            <p class="card-text small">@doctor.Description</p>
+                        }
+                    </div>
+                    <AuthorizeView Roles="Admin">
+                        <div class="card-footer">
+                            <a href="/admin/doctors/edit/@doctor.DoctorId" class="btn btn-sm btn-warning">Редактировать</a>
+                            <button type="button" class="btn btn-sm btn-danger" @onclick="() => DeleteDoctor(doctor.DoctorId)">Удалить</button>
+                        </div>
+                    </AuthorizeView>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private List<Doctor>? doctorsList;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDoctors();
+    }
+
+    private async Task LoadDoctors()
+    {
+        // Загружаем врачей вместе со связанными данными (специализация и пользователь)
+        doctorsList = await Db.Doctors
+            .Include(d => d.Specialization)
+            .Include(d => d.User)
+            .ToListAsync();
+    }
+
+    private async Task DeleteDoctor(int doctorId)
+    {
+        errorMessage = null;
+        var doctor = await Db.Doctors
+            .Include(d => d.User)
+            .FirstOrDefaultAsync(d => d.DoctorId == doctorId);
+
+        if (doctor == null) return;
+
+        // Проверяем, есть ли записи или расписание у этого врача
+        var hasAppointments = await Db.Appointments.AnyAsync(a => a.DoctorId == doctorId);
+        var hasSchedules = await Db.Schedules.AnyAsync(s => s.DoctorId == doctorId);
+
+        if (hasAppointments || hasSchedules)
+        {
+            errorMessage = $"Нельзя удалить врача '{doctor.FullName}', так как у него есть записи или расписание.";
+        }
+        else
+        {
+            // Удаляем фото с диска
+            FileUpload.DeleteFile(doctor.PhotoUrl);
+
+            // Удаляем связи с услугами
+            var doctorServices = await Db.DoctorServices
+                .Where(ds => ds.DoctorId == doctorId)
+                .ToListAsync();
+            Db.DoctorServices.RemoveRange(doctorServices);
+
+            // Удаляем профиль врача
+            Db.Doctors.Remove(doctor);
+
+            // Удаляем учётную запись
+            if (doctor.User != null)
+            {
+                Db.Users.Remove(doctor.User);
+            }
+
+            await Db.SaveChangesAsync();
+            await LoadDoctors();
+        }
+    }
+}

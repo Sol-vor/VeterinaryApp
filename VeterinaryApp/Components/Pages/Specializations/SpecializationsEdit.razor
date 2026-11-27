@@ -1,0 +1,96 @@
+﻿@page "/admin/specializations/edit/{Id:int?}"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@using System.ComponentModel.DataAnnotations
+@using VeterinaryApp.Data
+@using Microsoft.EntityFrameworkCore
+@inject ApplicationDbContext Db
+@inject NavigationManager Navigation
+
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>@(IsEdit ? "Редактировать специализацию" : "Добавить специализацию")</PageTitle>
+
+<h1>@(IsEdit ? "Редактировать специализацию" : "Добавить специализацию")</h1>
+
+@if (errorMessage != null)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+<EditForm Model="Input" method="post" OnValidSubmit="SaveSpecialization" FormName="specialization-edit">
+    <DataAnnotationsValidator />
+
+    <div class="form-group mb-3">
+        <label for="specName" class="form-label">Название специализации</label>
+        <InputText @bind-Value="Input.SpecializationName" class="form-control" id="specName" placeholder="Например: Хирург" />
+        <ValidationMessage For="() => Input.SpecializationName" class="text-danger" />
+    </div>
+
+    <button type="submit" class="btn btn-primary">Сохранить</button>
+    <a href="/admin/specializations" class="btn btn-secondary ms-2">Отмена</a>
+</EditForm>
+
+@code {
+    [Parameter]
+    public int? Id { get; set; }
+
+    [SupplyParameterFromForm(FormName = "specialization-edit")]
+    private InputModel Input { get; set; } = new();
+
+    private bool IsEdit => Id.HasValue;
+    private string? errorMessage;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Id.HasValue)
+        {
+            var existing = await Db.Specializations.FindAsync(Id.Value);
+            if (existing != null)
+            {
+                Input.SpecializationName = existing.SpecializationName;
+            }
+            else
+            {
+                errorMessage = "Специализация не найдена.";
+            }
+        }
+    }
+
+    private async Task SaveSpecialization()
+    {
+        var exists = await Db.Specializations
+            .AnyAsync(s => s.SpecializationName.ToLower() == Input.SpecializationName.ToLower()
+                && s.SpecializationId != (Id ?? 0));
+
+        if (exists)
+        {
+            errorMessage = $"Специализация '{Input.SpecializationName}' уже существует.";
+            return;
+        }
+
+        if (IsEdit && Id.HasValue)
+        {
+            var spec = await Db.Specializations.FindAsync(Id.Value);
+            if (spec != null)
+            {
+                spec.SpecializationName = Input.SpecializationName;
+                await Db.SaveChangesAsync();
+            }
+        }
+        else
+        {
+            Db.Specializations.Add(new Specialization { SpecializationName = Input.SpecializationName });
+            await Db.SaveChangesAsync();
+        }
+
+        Navigation.NavigateTo("/admin/specializations");
+    }
+
+    private sealed class InputModel
+    {
+        [Required(ErrorMessage = "Введите название специализации.")]
+        [StringLength(100, ErrorMessage = "Название не должно быть длиннее 100 символов.")]
+        public string SpecializationName { get; set; } = string.Empty;
+    }
+}

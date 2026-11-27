@@ -1,0 +1,94 @@
+﻿@page "/admin/species"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using VeterinaryApp.Data
+@inject ApplicationDbContext Db
+@inject NavigationManager Navigation
+@rendermode InteractiveServer
+
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>Виды животных</PageTitle>
+
+<h1>Виды животных</h1>
+
+@if (errorMessage != null)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+<p>
+    <NavLink class="btn btn-primary" href="/admin/species/edit">Добавить вид</NavLink>
+</p>
+
+@if (speciesList == null)
+{
+    <p><em>Загрузка...</em></p>
+}
+else if (speciesList.Count == 0)
+{
+    <p>Нет видов животных. Добавьте первый вид.</p>
+}
+else
+{
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Название вида</th>
+                <th>Действия</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var species in speciesList)
+            {
+                <tr>
+                    <td>@species.SpeciesName</td>
+                    <td>
+                        <a href="/admin/species/edit/@species.SpeciesId" class="btn btn-sm btn-warning">Редактировать</a>
+                        <button type="button" class="btn btn-sm btn-danger" @onclick="() => DeleteSpecies(species.SpeciesId)">Удалить</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<Species>? speciesList;
+    private string? errorMessage;
+
+    // OnInitializedAsync вызывается один раз при первом загрузке страницы
+    protected override async Task OnInitializedAsync()
+    {
+        // Загружаем все виды из базы данных
+        speciesList = await Db.Species.ToListAsync();
+    }
+
+    private async Task DeleteSpecies(int speciesId)
+    {
+        errorMessage = null; // сбрасываем ошибку
+
+        //ищем запись в базе по ID
+        var species = await Db.Species.FindAsync(speciesId);
+        if (species == null) return;
+
+        // Проверяем, есть ли питомцы этого вида
+        // AnyAsync() возвращает true, если найдена хотя бы одна запись
+        var hasPets = await Db.Pets.AnyAsync(p => p.SpeciesId == speciesId);
+
+        if (hasPets)
+        {
+            errorMessage = $"Нельзя удалить вид '{species.SpeciesName}', так как есть питомцы этого вида.";
+        }
+        else
+        {
+            // Удаляем вид
+            Db.Species.Remove(species);
+            await Db.SaveChangesAsync();
+
+            // Перезагружаем список
+            speciesList = await Db.Species.ToListAsync();
+        }
+    }
+
+}

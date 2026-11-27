@@ -1,0 +1,382 @@
+﻿@page "/admin/doctors/edit/{Id:int?}"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@using System.ComponentModel.DataAnnotations
+@using System.Text.RegularExpressions
+@using VeterinaryApp.Data
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Identity
+@inject ApplicationDbContext Db
+@inject NavigationManager Navigation
+@inject UserManager<ApplicationUser> UserManager
+@inject RoleManager<IdentityRole> RoleManager
+@inject VeterinaryApp.Data.Helpers.FileUploadHelper FileUpload
+
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>@(IsEdit ? "Редактировать врача" : "Добавить врача")</PageTitle>
+
+<h1>@(IsEdit ? "Редактировать врача" : "Добавить врача")</h1>
+
+@if (errorMessage != null)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+<EditForm Model="Input" method="post" OnValidSubmit="SaveDoctor" FormName="doctor-edit">
+    <DataAnnotationsValidator />
+
+    <h3>Основная информация</h3>
+
+    <div class="form-group mb-3">
+        <label for="fullName" class="form-label">ФИО</label>
+        <InputText @bind-Value="Input.FullName" class="form-control" id="fullName" placeholder="Иванов Иван Иванович" />
+        <ValidationMessage For="() => Input.FullName" class="text-danger" />
+    </div>
+
+    <div class="form-group mb-3">
+        <label for="description" class="form-label">Описание (биография)</label>
+        <InputTextArea @bind-Value="Input.Description" class="form-control" id="description" rows="3" />
+        <ValidationMessage For="() => Input.Description" class="text-danger" />
+    </div>
+
+    <div class="form-group mb-3">
+        <label class="form-label">Фотография врача</label>
+
+        @if (!string.IsNullOrEmpty(Input.PhotoUrl) || !string.IsNullOrEmpty(previewUrl))
+        {
+            <div class="mb-2">
+                <img src="@(previewUrl ?? Input.PhotoUrl)"
+                     style="max-width: 200px; max-height: 200px; border-radius: 8px;"
+                     class="img-thumbnail" />
+                <button type="button" class="btn btn-sm btn-outline-danger ms-2" @onclick="RemovePhoto">
+                    Удалить фото
+                </button>
+            </div>
+        }
+
+        <InputFile OnChange="OnFileSelected" accept="image/*" class="form-control" />
+        @if (fileError != null)
+        {
+            <div class="text-danger small mt-1">@fileError</div>
+        }
+        <small class="form-text text-muted">Допустимые форматы: JPG, PNG, GIF. Максимум: 10 МБ.</small>
+    </div>
+
+    <div class="form-group mb-3">
+        <label for="specialization" class="form-label">Специализация</label>
+        <InputSelect @bind-Value="Input.SpecializationId" class="form-control" id="specialization">
+            <option value="0">Выберите специализацию</option>
+            @foreach (var spec in specializations)
+            {
+                <option value="@spec.SpecializationId">@spec.SpecializationName</option>
+            }
+        </InputSelect>
+        <ValidationMessage For="() => Input.SpecializationId" class="text-danger" />
+    </div>
+
+    @if (!IsEdit)
+    {
+        <h3 class="mt-4">Учётная запись</h3>
+        <p class="text-muted">При создании врача автоматически создаётся учётная запись для входа.</p>
+
+        <div class="form-group mb-3">
+            <label for="phone" class="form-label">Телефон</label>
+            <InputText @bind-Value="Input.Phone" type="tel" class="form-control" id="phone" placeholder="+7 999 123-45-67" />
+            <ValidationMessage For="() => Input.Phone" class="text-danger" />
+        </div>
+
+        <div class="form-group mb-3">
+            <label for="password" class="form-label">Пароль</label>
+            <InputText type="password" @bind-Value="Input.Password" class="form-control" id="password" />
+            <ValidationMessage For="() => Input.Password" class="text-danger" />
+            <small class="form-text text-muted">Минимум 6 символов, обязательно буквы и цифры.</small>
+        </div>
+    }
+
+    <h3 class="mt-4">Услуги, которые оказывает врач</h3>
+    <p class="text-muted">Отметьте галочками услуги, которые этот врач умеет делать.</p>
+
+    <div class="border p-3 mb-3">
+        @foreach (var service in allServices)
+        {
+            <div class="form-check mb-2">
+                <input type="checkbox"
+                       class="form-check-input"
+                       id="service-@service.ServiceId"
+                       checked="@Input.SelectedServiceIds.Contains(service.ServiceId)"
+                       @onchange="e => ToggleService(service.ServiceId, (bool)e.Value!)" />
+                <label class="form-check-label" for="service-@service.ServiceId">
+                    @service.ServiceName (@service.Price.ToString("N2") ₽, @service.DurationMinutes мин)
+                </label>
+            </div>
+        }
+    </div>
+
+    <button type="submit" class="btn btn-primary">Сохранить</button>
+    <a href="/doctors" class="btn btn-secondary ms-2">Отмена</a>
+</EditForm>
+
+@code {
+    [Parameter]
+    public int? Id { get; set; }
+
+    [SupplyParameterFromForm(FormName = "doctor-edit")]
+    private InputModel Input { get; set; } = new();
+
+    private List<Specialization> specializations = new();
+    private List<Service> allServices = new();
+    private bool IsEdit => Id.HasValue;
+    private string? errorMessage;
+    private string? fileError;
+    private string? previewUrl;
+    private IBrowserFile? selectedFile;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Загружаем справочники
+        specializations = await Db.Specializations.ToListAsync();
+        allServices = await Db.Services.ToListAsync();
+
+        if (Id.HasValue)
+        {
+            var existing = await Db.Doctors
+                .Include(d => d.User)
+                .FirstOrDefaultAsync(d => d.DoctorId == Id.Value);
+
+            if (existing != null)
+            {
+                Input.DoctorId = existing.DoctorId;
+                Input.FullName = existing.FullName;
+                Input.Description = existing.Description;
+                Input.PhotoUrl = existing.PhotoUrl;
+                Input.SpecializationId = existing.SpecializationId;
+                Input.Phone = existing.User?.PhoneNumber ?? "";
+
+                // Загружаем выбранные услуги
+                var doctorServices = await Db.DoctorServices
+                    .Where(ds => ds.DoctorId == existing.DoctorId)
+                    .Select(ds => ds.ServiceId)
+                    .ToListAsync();
+                Input.SelectedServiceIds = doctorServices;
+            }
+            else
+            {
+                errorMessage = "Врач не найден.";
+            }
+        }
+    }
+
+    private async Task OnFileSelected(InputFileChangeEventArgs e)
+    {
+        fileError = null;
+        previewUrl = null;
+        selectedFile = e.File;
+
+        if (selectedFile == null) return;
+
+        // Проверка типа файла
+        if (!selectedFile.ContentType.StartsWith("image/"))
+        {
+            fileError = "Можно загружать только изображения (JPG, PNG, GIF).";
+            selectedFile = null;
+            return;
+        }
+
+        // Проверка размера (10 МБ)
+        if (selectedFile.Size > 10 * 1024 * 1024)
+        {
+            fileError = "Размер файла не должен превышать 10 МБ.";
+            selectedFile = null;
+            return;
+        }
+
+        // Предпросмотр через base64
+        try
+        {
+            using var ms = new MemoryStream();
+            await selectedFile.OpenReadStream(10 * 1024 * 1024).CopyToAsync(ms);
+            var base64 = Convert.ToBase64String(ms.ToArray());
+            previewUrl = $"data:{selectedFile.ContentType};base64,{base64}";
+        }
+        catch
+        {
+            previewUrl = null;
+        }
+    }
+
+    private void RemovePhoto()
+    {
+        previewUrl = null;
+        selectedFile = null;
+        Input.PhotoUrl = null;
+    }
+
+    private void ToggleService(int serviceId, bool isChecked)
+    {
+        if (isChecked && !Input.SelectedServiceIds.Contains(serviceId))
+        {
+            Input.SelectedServiceIds.Add(serviceId);
+        }
+        else if (!isChecked && Input.SelectedServiceIds.Contains(serviceId))
+        {
+            Input.SelectedServiceIds.Remove(serviceId);
+        }
+    }
+
+    private async Task SaveDoctor()
+    {
+        // Ручная валидация пароля (если создание нового врача)
+        if (!IsEdit)
+        {
+            if (string.IsNullOrWhiteSpace(Input.Phone))
+            {
+                errorMessage = "Введите номер телефона.";
+                return;
+            }
+        }
+
+        // Обработка фото
+        string? finalPhotoUrl = Input.PhotoUrl;
+        if (selectedFile != null)
+        {
+            // Удаляем старое фото, если было
+            if (!string.IsNullOrWhiteSpace(Input.PhotoUrl))
+            {
+                FileUpload.DeleteFile(Input.PhotoUrl);
+            }
+            try
+            {
+                finalPhotoUrl = await FileUpload.SaveFileAsync(selectedFile);
+            }
+            catch (Exception ex)
+            {
+                errorMessage = $"Ошибка загрузки файла: {ex.Message}";
+                return;
+            }
+        }
+
+        ApplicationUser? createdUser = null;
+
+        try
+        {
+
+        if (!IsEdit)
+        {
+            // Создаём нового врача
+
+            // Проверяем, нет ли уже пользователя с таким телефоном
+            var normalizedPhone = PhoneHelper.Normalize(Input.Phone);
+            var existingUser = await UserManager.FindByNameAsync(normalizedPhone);
+            if (existingUser != null)
+            {
+                errorMessage = "Пользователь с таким телефоном уже существует.";
+                return;
+            }
+
+            //Создаём учётную запись
+            var user = new ApplicationUser
+            {
+                UserName = normalizedPhone,
+                PhoneNumber = normalizedPhone
+            };
+
+            var result = await UserManager.CreateAsync(user, Input.Password);
+            if (!result.Succeeded)
+            {
+                errorMessage = string.Join("; ", result.Errors.Select(e => e.Description));
+                return;
+            }
+
+            //Назначаем роль Doctor
+            await UserManager.AddToRoleAsync(user, "Doctor");
+
+            //Создаём профиль врача
+            var doctor = new Doctor
+            {
+                UserId = user.Id,
+                FullName = Input.FullName,
+                Description = Input.Description,
+                PhotoUrl = finalPhotoUrl,
+                SpecializationId = Input.SpecializationId
+            };
+            Db.Doctors.Add(doctor);
+            await Db.SaveChangesAsync();
+
+            //Создаём связи с услугами
+            foreach (var serviceId in Input.SelectedServiceIds)
+            {
+                Db.DoctorServices.Add(new DoctorService
+                {
+                    DoctorId = doctor.DoctorId,
+                    ServiceId = serviceId
+                });
+            }
+            await Db.SaveChangesAsync();
+        }
+        else
+        {
+            // Редактируем существующего врача
+            var doctor = await Db.Doctors.FindAsync(Id.Value);
+            if (doctor != null)
+            {
+                doctor.FullName = Input.FullName;
+                doctor.Description = Input.Description;
+                doctor.PhotoUrl = finalPhotoUrl;
+                doctor.SpecializationId = Input.SpecializationId;
+                await Db.SaveChangesAsync();
+
+                // Обновляем связи с услугами
+                var existingServices = await Db.DoctorServices
+                    .Where(ds => ds.DoctorId == doctor.DoctorId)
+                    .ToListAsync();
+                Db.DoctorServices.RemoveRange(existingServices);
+
+                foreach (var serviceId in Input.SelectedServiceIds)
+                {
+                    Db.DoctorServices.Add(new DoctorService
+                    {
+                        DoctorId = doctor.DoctorId,
+                        ServiceId = serviceId
+                    });
+                }
+                await Db.SaveChangesAsync();
+            }
+        }
+
+        Navigation.NavigateTo("/doctors");
+    }
+        catch (Exception ex)
+        {
+            // Если произошла ошибка базы данных
+            errorMessage = $"Ошибка при сохранении в БД: {ex.InnerException?.Message ?? ex.Message}";
+
+            // ГЛАВНОЕ: Удаляем "осиротевшего" пользователя, чтобы не блокировать телефон
+            if (createdUser != null)
+            {
+                await UserManager.DeleteAsync(createdUser);
+            }
+        }
+    }
+
+    private sealed class InputModel
+    {
+        public int DoctorId { get; set; }
+
+        [Required(ErrorMessage = "Введите ФИО.")]
+        [StringLength(150, ErrorMessage = "ФИО не должно быть длиннее 150 символов.")]
+        public string FullName { get; set; } = string.Empty;
+
+        public string? Description { get; set; }
+        public string? PhotoUrl { get; set; }
+
+        [Required(ErrorMessage = "Выберите специализацию.")]
+        [Range(1, int.MaxValue, ErrorMessage = "Обязательно выберите специализацию из списка.")]
+        public int SpecializationId { get; set; }
+
+        public string Phone { get; set; } = string.Empty;
+        public string Password { get; set; } = string.Empty;
+
+        public List<int> SelectedServiceIds { get; set; } = new();
+    }
+}

@@ -1,0 +1,91 @@
+﻿@page "/services"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using VeterinaryApp.Data
+@inject ApplicationDbContext Db
+@inject NavigationManager Navigation
+@rendermode InteractiveServer
+
+<PageTitle>Услуги клиники</PageTitle>
+
+<h1>Услуги клиники</h1>
+
+<AuthorizeView Roles="Admin">
+<p>
+    <NavLink class="btn btn-primary" href="/admin/services/edit">Добавить услугу</NavLink>
+</p>
+</AuthorizeView>
+
+@if (errorMessage != null)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+@if (servicesList == null)
+{
+    <p><em>Загрузка...</em></p>
+}
+else if (servicesList.Count == 0)
+{
+    <p>Услуги не добавлены.</p>
+}
+else
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Название услуги</th>
+                <th>Длительность (мин)</th>
+                <th>Цена (₽)</th>
+                <th>Действия</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var service in servicesList)
+            {
+                <tr>
+                    <td>@service.ServiceName</td>
+                    <td>@service.DurationMinutes</td>
+                    <td>@service.Price.ToString("N2") ₽</td> @* Форматирование цены с копейками *@
+                    <td>
+                        <AuthorizeView Roles="Admin">
+                        <a href="/admin/services/edit/@service.ServiceId" class="btn btn-sm btn-warning">Редактировать</a>
+                        <button type="button" class="btn btn-sm btn-danger" @onclick="() => DeleteService(service.ServiceId)">Удалить</button>
+                    </AuthorizeView>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+@code {
+    private List<Service>? servicesList;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        servicesList = await Db.Services.ToListAsync();
+    }
+
+    private async Task DeleteService(int serviceId)
+    {
+        errorMessage = null;
+        var service = await Db.Services.FindAsync(serviceId);
+        if (service == null) return;
+
+        // Проверяем, есть ли записи (Appointments) или связи с врачами (DoctorServices) на эту услугу
+        var hasAppointments = await Db.Appointments.AnyAsync(a => a.ServiceId == serviceId);
+        var hasDoctors = await Db.DoctorServices.AnyAsync(ds => ds.ServiceId == serviceId);
+
+        if (hasAppointments || hasDoctors)
+        {
+            errorMessage = $"Нельзя удалить услугу '{service.ServiceName}', так как она уже привязана к врачам или записям.";
+        }
+        else
+        {
+            Db.Services.Remove(service);
+            await Db.SaveChangesAsync();
+            servicesList = await Db.Services.ToListAsync();
+        }
+    }
+}
