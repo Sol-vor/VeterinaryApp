@@ -1,0 +1,127 @@
+﻿@page "/my-pets"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using VeterinaryApp.Data
+@using System.Security.Claims
+@using VeterinaryApp.Data.Helpers
+@inject ApplicationDbContext Db
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthStateProvider
+
+@attribute [Authorize]
+
+<PageTitle>Мои питомцы</PageTitle>
+
+<h1>Мои питомцы</h1>
+
+<p>
+    <NavLink class="btn btn-primary" href="/my-pets/edit">Добавить питомца</NavLink>
+</p>
+
+@if (errorMessage != null)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+@if (myPets == null)
+{
+    <p><em>Загрузка...</em></p>
+}
+else if (myPets.Count == 0)
+{
+    <div class="alert alert-info">У вас ещё нет питомцев. Добавьте первого, чтобы записаться на приём!</div>
+}
+else
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Кличка</th>
+                <th>Вид</th>
+                <th>Пол</th>
+                <th>Дата рождения</th>
+                <th>Действия</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var pet in myPets)
+            {
+                <tr>
+                    <td>@pet.PetName</td>
+                    <td>@pet.Species?.SpeciesName</td>
+                    <td>@GenderHelper.GetName(pet.Gender)</td>
+                    <td>@(pet.BirthDate?.ToString("dd.MM.yyyy") ?? "—")</td>
+                    <td>
+                        <a href="/my-pets/edit/@pet.PetId" class="btn btn-sm btn-warning">Редактировать</a>
+                        <button type="button" class="btn btn-sm btn-danger" @onclick="() => DeletePet(pet.PetId)">Удалить</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<Pet>? myPets;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+
+        // Получаем ID текущего пользователя
+        var auth = await AuthStateProvider.GetAuthenticationStateAsync();
+        var userId = auth.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+        if (string.IsNullOrEmpty(userId))
+        {
+            errorMessage = "Пользователь не авторизован.";
+            return;
+        }
+
+        // Находим профиль клиента
+        var client = await Db.Clients
+            .FirstOrDefaultAsync(c => c.UserId == userId);
+
+        if (client == null)
+        {
+            errorMessage = "Профиль клиента не найден.";
+            return;
+        }
+
+        // Загружаем питомцев этого клиента
+        await LoadPets(client.ClientId);
+    }
+
+    private async Task LoadPets(int clientId)
+    {
+        myPets = await Db.Pets
+            .Include(p => p.Species)
+            .Where(p => p.ClientId == clientId)
+            .ToListAsync();
+    }
+
+    private async Task DeletePet(int petId)
+    {
+        // Проверяем, нет ли у питомца записей
+        var hasAppointments = await Db.Appointments.AnyAsync(a => a.PetId == petId);
+        if (hasAppointments)
+        {
+            errorMessage = "Нельзя удалить питомца, у которого есть истории записей.";
+            return;
+        }
+
+        var pet = await Db.Pets.FindAsync(petId);
+        if (pet != null)
+        {
+            Db.Pets.Remove(pet);
+            await Db.SaveChangesAsync();
+
+            // Перезагружаем список
+            var auth = await AuthStateProvider.GetAuthenticationStateAsync();
+            var userId = auth.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            var client = await Db.Clients.FirstOrDefaultAsync(c => c.UserId == userId);
+            if (client != null) await LoadPets(client.ClientId);
+        }
+        }
+    }

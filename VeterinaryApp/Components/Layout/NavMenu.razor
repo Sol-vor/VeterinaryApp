@@ -1,10 +1,6 @@
-﻿@implements IDisposable
-
-@inject NavigationManager NavigationManager
-
-<div class="top-row ps-3 navbar navbar-dark">
+﻿<div class="top-row ps-3 navbar navbar-dark">
     <div class="container-fluid">
-        <a class="navbar-brand" href="">VeterinaryApp</a>
+        <a class="navbar-brand" href="/"> ВетКлиника</a>
     </div>
 </div>
 
@@ -12,51 +8,91 @@
 
 <div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
     <nav class="nav flex-column">
+
         <div class="nav-item px-3">
-            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Home
+            <NavLink class="nav-link" href="/" Match="NavLinkMatch.All">
+                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Главная
             </NavLink>
         </div>
 
         <div class="nav-item px-3">
-            <NavLink class="nav-link" href="counter">
-                <span class="bi bi-plus-square-fill-nav-menu" aria-hidden="true"></span> Counter
+            <NavLink class="nav-link" href="/services">
+                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Услуги клиники
             </NavLink>
         </div>
 
-        <AuthorizeView Roles="Admin">
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="/doctors">
+                <span class="bi bi-person-badge-nav-menu" aria-hidden="true"></span> Наши врачи
+            </NavLink>
+        </div>
+
+        @*Раздел клиента *@
+        <AuthorizeView Roles="Client">
+            <div class="nav-section-title">Моя клиника</div>
+
             <div class="nav-item px-3">
-                <NavLink class="nav-link" href="admin/species">
+                <NavLink class="nav-link" href="/appointments/book">
+                    <span class="bi bi-calendar-plus-nav-menu" aria-hidden="true"></span> Записаться на приём
+                </NavLink>
+            </div>
+
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="/appointments/my">
+                    <span class="bi bi-calendar-check-nav-menu" aria-hidden="true"></span> Мои записи
+                </NavLink>
+            </div>
+
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="/my-pets">
+                    <span class="bi bi-heart-fill-nav-menu" aria-hidden="true"></span> Мои питомцы
+                </NavLink>
+            </div>
+        </AuthorizeView>
+
+        @*Раздел врача *@
+        <AuthorizeView Roles="Doctor">
+            <div class="nav-section-title">Врачу</div>
+
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="/doctor/appointments">
+                    <span class="bi bi-calendar-check-nav-menu" aria-hidden="true"></span> Мои приёмы
+                </NavLink>
+            </div>
+        </AuthorizeView>
+
+        @* Раздел администратора*@
+        <AuthorizeView Roles="Admin">
+            <div class="nav-section-title">Управление</div>
+
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="/admin/species">
                     <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Виды животных
                 </NavLink>
             </div>
 
             <div class="nav-item px-3">
                 <NavLink class="nav-link" href="/admin/specializations">
-                    <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Специализации
+                    <span class="bi bi-clipboard-plus-nav-menu" aria-hidden="true"></span> Специализации
+                </NavLink>
+            </div>
+
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="/admin/schedules">
+                    <span class="bi bi-calendar3-nav-menu" aria-hidden="true"></span> Расписание врачей
+                </NavLink>
+            </div>
+
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="/admin/absences">
+                    <span class="bi bi-calendar-x-nav-menu" aria-hidden="true"></span> Отсутствия врачей
                 </NavLink>
             </div>
         </AuthorizeView>
 
-		<div class="nav-item px-3">
-			<NavLink class="nav-link" href="/doctors">
-				<span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Наши врачи
-			</NavLink>
-		</div>
+        <div class="nav-divider"></div>
 
-            <div class="nav-item px-3">
-				<NavLink class="nav-link" href="services">
-                    <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Услуги
-                </NavLink>
-            </div>
-
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="weather">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Weather
-            </NavLink>
-        </div>
-
-
+        @* Аккаунт*@
         <AuthorizeView>
             <Authorized>
                 <div class="nav-item px-3">
@@ -65,9 +101,10 @@
                     </NavLink>
                 </div>
                 <div class="nav-item px-3">
-                    <form action="/Account/Logout" method="post">
+                    <form action="/logout" method="post">
                         <AntiforgeryToken />
-                        <button type="submit" class="nav-link btn btn-link">
+                        <input type="hidden" name="ReturnUrl" value="/" />
+                        <button type="submit" class="nav-link">
                             <span class="bi bi-arrow-bar-left-nav-menu" aria-hidden="true"></span> Выйти
                         </button>
                     </form>
@@ -86,27 +123,6 @@
                 </div>
             </NotAuthorized>
         </AuthorizeView>
+
     </nav>
 </div>
-
-@code {
-    private string? currentUrl;
-
-    protected override void OnInitialized()
-    {
-        currentUrl = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
-        NavigationManager.LocationChanged += OnLocationChanged;
-    }
-
-    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
-    {
-        currentUrl = NavigationManager.ToBaseRelativePath(e.Location);
-        StateHasChanged();
-    }
-
-    public void Dispose()
-    {
-        NavigationManager.LocationChanged -= OnLocationChanged;
-    }
-}
-

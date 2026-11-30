@@ -117,6 +117,31 @@
     <a href="/doctors" class="btn btn-secondary ms-2">Отмена</a>
 </EditForm>
 
+@if (IsEdit && existingUserId != null)
+{
+    <hr class="my-4" />
+    <h3>Сброс пароля врача</h3>
+
+    @if (resetMessage != null)
+    {
+        <div class="alert alert-success">@resetMessage</div>
+    }
+    @if (resetError != null)
+    {
+        <div class="alert alert-danger">@resetError</div>
+    }
+
+    <div class="form-group mb-3">
+        <label class="form-label">Новый пароль</label>
+        <input type="password" class="form-control" @bind="newPassword" />
+        <small class="form-text text-muted">Действуют общие правила: минимум 6 символов, обязательно цифры.</small>
+    </div>
+
+    <button type="button" class="btn btn-warning" @onclick="ResetPassword" disabled="@isResetting">
+        @(isResetting ? "Сбрасываем..." : "Сбросить пароль")
+    </button>
+}
+
 @code {
     [Parameter]
     public int? Id { get; set; }
@@ -132,6 +157,12 @@
     private string? previewUrl;
     private IBrowserFile? selectedFile;
 
+    private string? existingUserId;
+    private string newPassword = "";
+    private string? resetMessage;
+    private string? resetError;
+    private bool isResetting;
+
     protected override async Task OnParametersSetAsync()
     {
         // Загружаем справочники
@@ -146,6 +177,8 @@
 
             if (existing != null)
             {
+                existingUserId = existing.UserId;
+
                 Input.DoctorId = existing.DoctorId;
                 Input.FullName = existing.FullName;
                 Input.Description = existing.Description;
@@ -164,6 +197,47 @@
             {
                 errorMessage = "Врач не найден.";
             }
+        }
+    }
+
+    private async Task ResetPassword()
+    {
+        resetMessage = null;
+        resetError = null;
+
+        if (string.IsNullOrWhiteSpace(newPassword))
+        {
+            resetError = "Введите новый пароль.";
+            return;
+        }
+
+        isResetting = true;
+        try
+        {
+            var user = await UserManager.FindByIdAsync(existingUserId!);
+            if (user == null)
+            {
+                resetError = "Учётная запись врача не найдена.";
+                return;
+            }
+
+            // Identity сам генерирует токен сброса и проверяет новый пароль по правилам
+            var token = await UserManager.GeneratePasswordResetTokenAsync(user);
+            var result = await UserManager.ResetPasswordAsync(user, token, newPassword);
+
+            if (result.Succeeded)
+            {
+                resetMessage = "Пароль изменён. Сообщите новый пароль врачу.";
+                newPassword = "";
+            }
+            else
+            {
+                resetError = string.Join("; ", result.Errors.Select(e => e.Description));
+            }
+        }
+        finally
+        {
+            isResetting = false;
         }
     }
 

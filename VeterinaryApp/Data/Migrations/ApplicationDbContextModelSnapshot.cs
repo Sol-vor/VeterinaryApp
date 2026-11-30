@@ -427,6 +427,34 @@ namespace VeterinaryApp.Migrations
                     b.ToTable("MedicalRecords");
                 });
 
+            modelBuilder.Entity("VeterinaryApp.Data.Migrations.DoctorAbsence", b =>
+                {
+                    b.Property<int>("DoctorAbsenceId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("DoctorAbsenceId"));
+
+                    b.Property<int>("DoctorId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("EndDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("StartDate")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("DoctorAbsenceId");
+
+                    b.HasIndex("DoctorId");
+
+                    b.ToTable("DoctorAbsences");
+                });
+
             modelBuilder.Entity("VeterinaryApp.Data.Pet", b =>
                 {
                     b.Property<int>("PetId")
@@ -699,6 +727,17 @@ namespace VeterinaryApp.Migrations
                         .IsRequired();
 
                     b.Navigation("Appointment");
+                });
+
+            modelBuilder.Entity("VeterinaryApp.Data.Migrations.DoctorAbsence", b =>
+                {
+                    b.HasOne("VeterinaryApp.Data.Doctor", "Doctor")
+                        .WithMany()
+                        .HasForeignKey("DoctorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Doctor");
                 });
 
             modelBuilder.Entity("VeterinaryApp.Data.Pet", b =>

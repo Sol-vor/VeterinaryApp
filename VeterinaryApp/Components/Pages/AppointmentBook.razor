@@ -1,0 +1,361 @@
+﻿@page "/appointments/book"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@using VeterinaryApp.Data
+@using Microsoft.EntityFrameworkCore
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+@inject ApplicationDbContext Db
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthStateProvider
+
+@attribute [Authorize]
+
+<PageTitle>Запись на приём</PageTitle>
+
+<h1>Запись на приём</h1>
+
+@if (errorMessage != null)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+<div class="card">
+    <div class="card-body">
+
+        @* Питомец *@
+        <h3>Шаг 1: Кого записываем?</h3>
+        @if (myPets.Count == 0)
+        {
+            <div class="alert alert-warning">
+                У вас ещё нет питомцев. <a href="/my-pets">Добавьте питомца</a>, чтобы записаться на приём.
+            </div>
+        }
+        else
+        {
+            <div class="form-group mb-3">
+                <select class="form-control" @onchange="OnPetChanged">
+                    <option value="0">Выберите питомца</option>
+                    @foreach (var pet in myPets)
+                    {
+                        <option value="@pet.PetId" selected="@(selectedPetId == pet.PetId)">
+                            @pet.PetName (@pet.Species?.SpeciesName)
+                        </option>
+                    }
+                </select>
+            </div>
+        }
+
+        @* Услуга*@
+        @if (selectedPetId > 0)
+        {
+            <h3 class="mt-4">Шаг 2: Какая услуга?</h3>
+            <div class="form-group mb-3">
+                <select class="form-control" @onchange="OnServiceChanged">
+                    <option value="0">Выберите услугу</option>
+                    @foreach (var service in allServices)
+                    {
+                        <option value="@service.ServiceId" selected="@(selectedServiceId == service.ServiceId)">
+                            @service.ServiceName (@service.DurationMinutes мин, @service.Price.ToString("N2") ₽)
+                        </option>
+                    }
+                </select>
+            </div>
+        }
+
+        @*Врач *@
+        @if (selectedServiceId > 0)
+        {
+            <h3 class="mt-4">Шаг 3: К какому врачу?</h3>
+            @if (availableDoctors.Count == 0)
+            {
+                <p class="text-muted">Нет врачей, оказывающих эту услугу.</p>
+            }
+            else
+            {
+                <div class="form-group mb-3">
+                    <select class="form-control" @onchange="OnDoctorChanged">
+                        <option value="0">Выберите врача</option>
+                        @foreach (var doctor in availableDoctors)
+                        {
+                            <option value="@doctor.DoctorId" selected="@(selectedDoctorId == doctor.DoctorId)">
+                                @doctor.FullName (@doctor.Specialization?.SpecializationName)
+                            </option>
+                        }
+                    </select>
+                </div>
+            }
+        }
+
+        @*Дата и Время *@
+        @if (selectedDoctorId > 0)
+        {
+            <h3 class="mt-4">Шаг 4: Выберите дату</h3>
+            <div class="form-group mb-3">
+                <input type="date" class="form-control"
+                       min="@DateTime.Today.ToString("yyyy-MM-dd")"
+                       value="@selectedDate.ToString("yyyy-MM-dd")"
+                       @onchange="OnDateChanged" />
+            </div>
+
+            @if (availableSlots.Count > 0)
+            {
+                <h3 class="mt-4">Шаг 5: Выберите время</h3>
+                <div class="row">
+                    @foreach (var slot in availableSlots)
+                    {
+                        <div class="col-md-3 mb-2">
+                            <button type="button"
+                                    class="slot-btn @(selectedSlot == slot ? "is-active" : "")"
+                                    @onclick="() => selectedSlot = slot">
+                                @slot.ToString("HH:mm")
+                            </button>
+                        </div>
+                    }
+                </div>
+            }
+            else if (selectedDoctorId > 0 && selectedDate >= DateTime.Today)
+            {
+                <p class="text-muted">Нет свободных слотов на выбранную дату.</p>
+            }
+        }
+
+        @* Подтверждение*@
+        @if (selectedSlot.HasValue && selectedPetId > 0 && selectedServiceId > 0 && selectedDoctorId > 0)
+        {
+            <hr class="my-4" />
+            <h3>Проверьте данные записи</h3>
+            <div class="alert alert-info">
+                <p><strong>Питомец:</strong> @myPets.FirstOrDefault(p => p.PetId == selectedPetId)?.PetName</p>
+                <p><strong>Услуга:</strong> @allServices.FirstOrDefault(s => s.ServiceId == selectedServiceId)?.ServiceName</p>
+                <p><strong>Врач:</strong> @availableDoctors.FirstOrDefault(d => d.DoctorId == selectedDoctorId)?.FullName</p>
+                <p><strong>Дата и время:</strong> @selectedSlot?.ToString("dd.MM.yyyy HH:mm")</p>
+            </div>
+
+            <div class="form-group mb-3">
+                <label class="form-label">Комментарий (необязательно)</label>
+                <textarea class="form-control" @bind="comment" rows="2" maxlength="1000"></textarea>
+            </div>
+
+            <button type="button" class="btn btn-success btn-lg" @onclick="BookAppointment" disabled="@isSaving">
+                @(isSaving ? "Сохраняем..." : "Подтвердить запись")
+            </button>
+        }
+
+    </div>
+</div>
+
+@code {
+    private List<Pet> myPets = new();
+    private List<Service> allServices = new();
+    private List<Doctor> availableDoctors = new();
+    private List<DateTime> availableSlots = new();
+    private int currentClientId; 
+
+    private int selectedPetId;
+    private int selectedServiceId;
+    private int selectedDoctorId;
+    private DateTime selectedDate = DateTime.Today;
+    private DateTime? selectedSlot;
+    private string comment = "";
+
+    private string? errorMessage;
+    private bool isSaving;
+
+    protected override async Task OnInitializedAsync()
+    {
+        //Получаем ID текущего пользователя 
+        var auth = await AuthStateProvider.GetAuthenticationStateAsync();
+        var userId = auth.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+        if (string.IsNullOrEmpty(userId))
+        {
+            errorMessage = "Пользователь не авторизован.";
+            return;
+        }
+
+        //Находим профиль клиента этого пользователя
+        var client = await Db.Clients
+            .FirstOrDefaultAsync(c => c.UserId == userId);
+
+        if (client == null)
+        {
+            errorMessage = "Профиль клиента не найден. Обратитесь к администратору.";
+            return;
+        }
+
+        //Сохраняем ClientId для дальнейшего использования
+        currentClientId = client.ClientId;
+
+        //Загружаем питомцев клиента 
+        myPets = await Db.Pets
+            .Include(p => p.Species)
+            .Where(p => p.ClientId == currentClientId)
+            .OrderBy(p => p.PetName)
+            .ToListAsync();
+
+        // Загружаем все услуги
+        allServices = await Db.Services.OrderBy(s => s.ServiceName).ToListAsync();
+    }
+
+    private void OnPetChanged(ChangeEventArgs e)
+    {
+        selectedPetId = int.TryParse(e.Value?.ToString(), out var v) ? v : 0;
+        ResetAfterDoctor();
+    }
+
+    private async Task OnServiceChanged(ChangeEventArgs e)
+    {
+        selectedServiceId = int.TryParse(e.Value?.ToString(), out var v) ? v : 0;
+        selectedDoctorId = 0;
+        ResetAfterDoctor();
+
+        if (selectedServiceId > 0)
+        {
+            // Ищем врачей
+            availableDoctors = await (
+                from ds in Db.DoctorServices
+                join d in Db.Doctors on ds.DoctorId equals d.DoctorId
+                where ds.ServiceId == selectedServiceId
+                select d
+            ).Include(d => d.Specialization)
+             .OrderBy(d => d.FullName)
+             .ToListAsync();
+        }
+        else
+        {
+            availableDoctors.Clear();
+        }
+    }
+
+    private async Task OnDoctorChanged(ChangeEventArgs e)
+    {
+        selectedDoctorId = int.TryParse(e.Value?.ToString(), out var v) ? v : 0;
+        ResetAfterDoctor();
+        if (selectedDoctorId > 0) await LoadAvailableSlots();
+    }
+
+    private async Task OnDateChanged(ChangeEventArgs e)
+    {
+        if (DateTime.TryParse(e.Value?.ToString(), out var d))
+        {
+            selectedDate = d.Date;
+            ResetAfterDoctor();
+            if (selectedDoctorId > 0) await LoadAvailableSlots();
+        }
+    }
+
+    private void ResetAfterDoctor()
+    {
+        availableSlots.Clear();
+        selectedSlot = null;
+        errorMessage = null;
+    }
+
+    private async Task LoadAvailableSlots()
+    {
+        availableSlots.Clear();
+        errorMessage = null;
+
+        var dayOfWeek = selectedDate.DayOfWeek;
+
+        //Рабочее расписание
+        var schedule = await Db.Schedules
+            .FirstOrDefaultAsync(s => s.DoctorId == selectedDoctorId && s.DayOfWeek == dayOfWeek);
+        if (schedule == null) return;
+
+        //Отсутствие
+        var absence = await Db.DoctorAbsences
+            .FirstOrDefaultAsync(a => a.DoctorId == selectedDoctorId
+                && selectedDate.Date >= a.StartDate.Date
+                && selectedDate.Date <= a.EndDate.Date);
+        if (absence != null)
+        {
+            errorMessage = $"Врач недоступен: {absence.Reason}.";
+            return;
+        }
+
+        // Длительность услуги
+        var service = await Db.Services.FindAsync(selectedServiceId);
+        if (service == null) return;
+        var duration = TimeSpan.FromMinutes(service.DurationMinutes);
+
+        //Занятые слоты
+        var dayStart = selectedDate.Date;
+        var dayEnd = dayStart.AddDays(1);
+        var booked = await Db.Appointments
+            .Where(a => a.DoctorId == selectedDoctorId
+                && a.StartDateTime >= dayStart
+                && a.StartDateTime < dayEnd
+                && a.AppointmentStatus.AppointmentStatusName != "Отменена")
+            .ToListAsync();
+
+        //Генерация слотов 
+        var cursor = new TimeOnly(schedule.StartTime.Hour, schedule.StartTime.Minute);
+        var limit = schedule.EndTime;
+
+        while (cursor.Add(duration) <= limit)
+        {
+            var slotStart = selectedDate.Date.Add(cursor.ToTimeSpan());
+            var slotEnd = slotStart.Add(duration);
+
+            if (slotStart > DateTime.Now &&
+                !booked.Any(a => a.StartDateTime < slotEnd && a.EndDateTime > slotStart))
+            {
+                availableSlots.Add(slotStart);
+            }
+
+            cursor = cursor.Add(TimeSpan.FromMinutes(30));
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task BookAppointment()
+    {
+        if (!selectedSlot.HasValue) return;
+
+        isSaving = true;
+        errorMessage = null;
+
+        try
+        {
+            var service = await Db.Services.FindAsync(selectedServiceId);
+            var duration = TimeSpan.FromMinutes(service!.DurationMinutes);
+
+            // Ищем статус "Создана"
+            var status = await Db.AppointmentStatuses
+                .FirstOrDefaultAsync(s => s.AppointmentStatusName == "Создана");
+
+            if (status == null)
+            {
+                errorMessage = "Ошибка: в базе не создан статус 'Создана'.Обратитесь к администратору.";
+                return;
+            }
+
+            var appointment = new Appointment
+            {
+                PetId = selectedPetId,
+                DoctorId = selectedDoctorId,
+                ServiceId = selectedServiceId,
+                AppointmentStatusId = status.AppointmentStatusId,
+                StartDateTime = selectedSlot.Value,
+                EndDateTime = selectedSlot.Value.Add(duration),
+                Comment = string.IsNullOrWhiteSpace(comment) ? null : comment
+            };
+
+            Db.Appointments.Add(appointment);
+            await Db.SaveChangesAsync();
+
+            Navigation.NavigateTo("/appointments/my");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Ошибка сохранения: {ex.InnerException?.Message ?? ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+}

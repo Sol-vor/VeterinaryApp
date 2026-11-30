@@ -18,6 +18,8 @@ namespace VeterinaryApp.Data
         public DbSet<Appointment> Appointments { get; set; } = null!;
         public DbSet<MedicalRecord> MedicalRecords { get; set; } = null!;
 
+        public DbSet<DoctorAbsence> DoctorAbsences { get; set; }
+
         protected override void OnModelCreating(ModelBuilder builder)
         {
             //настраивает таблицы Identity

@@ -1,0 +1,197 @@
+﻿@page "/my-pets/edit/{Id:int?}"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@using System.ComponentModel.DataAnnotations
+@using VeterinaryApp.Data
+@using Microsoft.EntityFrameworkCore
+@using System.Security.Claims
+@using VeterinaryApp.Data.Helpers
+@inject ApplicationDbContext Db
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthStateProvider
+
+@attribute [Authorize]
+
+<PageTitle>@(IsEdit ? "Редактировать питомца" : "Добавить питомца")</PageTitle>
+
+<h1>@(IsEdit ? "Редактировать питомца" : "Добавить питомца")</h1>
+
+@if (errorMessage != null)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+<EditForm Model="Input" method="post" OnValidSubmit="SavePet" FormName="pet-edit">
+    <DataAnnotationsValidator />
+
+    <div class="form-group mb-3">
+        <label for="petName" class="form-label">Кличка</label>
+        <InputText @bind-Value="Input.PetName" class="form-control" id="petName" placeholder="Например: Барсик" />
+        <ValidationMessage For="() => Input.PetName" class="text-danger" />
+    </div>
+
+    <div class="form-group mb-3">
+        <label for="species" class="form-label">Вид животного</label>
+        <InputSelect @bind-Value="Input.SpeciesId" class="form-control" id="species">
+            <option value="0">Выберите вид</option>
+            @foreach (var species in allSpecies)
+            {
+                <option value="@species.SpeciesId">@species.SpeciesName</option>
+            }
+        </InputSelect>
+        <ValidationMessage For="() => Input.SpeciesId" class="text-danger" />
+    </div>
+
+    <div class="form-group mb-3">
+        <label for="gender" class="form-label">Пол</label>
+        <InputSelect @bind-Value="Input.Gender" class="form-control" id="gender">
+            @foreach (var gender in Enum.GetValues<Gender>())
+            {
+                <option value="@gender">@GenderHelper.GetName(gender)</option>
+            }
+        </InputSelect>
+        <ValidationMessage For="() => Input.Gender" class="text-danger" />
+    </div>
+
+    <div class="form-group mb-3">
+        <label for="birthDate" class="form-label">Дата рождения (необязательно)</label>
+        <InputText @bind-Value="Input.BirthDateString" type="date" class="form-control" id="birthDate" />
+    </div>
+
+    <button type="submit" class="btn btn-primary">Сохранить</button>
+    <a href="/my-pets" class="btn btn-secondary ms-2">Отмена</a>
+</EditForm>
+
+@code {
+    [Parameter]
+    public int? Id { get; set; }
+
+    [SupplyParameterFromForm(FormName = "pet-edit")]
+    private InputModel Input { get; set; } = new();
+
+    private List<Species> allSpecies = new();
+    private bool IsEdit => Id.HasValue;
+    private string? errorMessage;
+
+    // Сохраняем ID клиента на уровне всего компонента
+    private int currentClientId;
+    private bool isClientFound;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Получаем ID текущего пользователя
+        var auth = await AuthStateProvider.GetAuthenticationStateAsync();
+        var userId = auth.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+        if (string.IsNullOrEmpty(userId))
+        {
+            errorMessage = "Пользователь не авторизован.";
+            return;
+        }
+
+        //Находим профиль клиента этого пользователя
+        var client = await Db.Clients
+            .FirstOrDefaultAsync(c => c.UserId == userId);
+
+        if (client == null)
+        {
+            errorMessage = "Профиль клиента не найден. Обратитесь к администратору.";
+            return;
+        }
+
+        //Сохраняем ClientId для использования в SavePet
+        currentClientId = client.ClientId;
+        isClientFound = true;
+
+        //Загружаем виды животных
+        allSpecies = await Db.Species.OrderBy(s => s.SpeciesName).ToListAsync();
+
+        //Если редактируем — заполняем форму
+        if (Id.HasValue)
+        {
+            var existing = await Db.Pets.FindAsync(Id.Value);
+            if (existing != null)
+            {
+                // Проверяем, что питомец принадлежит текущему клиенту
+                if (existing.ClientId != currentClientId)
+                {
+                    errorMessage = "Этот питомец вам не принадлежит.";
+                    return;
+                }
+
+                Input.PetId = existing.PetId;
+                Input.PetName = existing.PetName;
+                Input.SpeciesId = existing.SpeciesId;
+                Input.Gender = existing.Gender;
+                Input.BirthDateString = existing.BirthDate?.ToString("yyyy-MM-dd") ?? "";
+            }
+            else
+            {
+                errorMessage = "Питомец не найден.";
+            }
+        }
+    }
+
+    private async Task SavePet()
+    {
+        // Проверяем, что клиент найден
+        if (!isClientFound)
+        {
+            errorMessage = "Не удалось определить профиль клиента.";
+            return;
+        }
+
+        // Парсим дату рождения
+        DateOnly? birthDate = null;
+        if (!string.IsNullOrWhiteSpace(Input.BirthDateString))
+        {
+            if (DateOnly.TryParse(Input.BirthDateString, out var bd))
+            {
+                birthDate = bd;
+            }
+        }
+
+        if (IsEdit && Id.HasValue)
+        {
+            var pet = await Db.Pets.FindAsync(Id.Value);
+            if (pet != null && pet.ClientId == currentClientId)
+            {
+                pet.PetName = Input.PetName;
+                pet.SpeciesId = Input.SpeciesId;
+                pet.Gender = Input.Gender;
+                pet.BirthDate = birthDate;
+                await Db.SaveChangesAsync();
+            }
+        }
+        else
+        {
+            Db.Pets.Add(new Pet
+            {
+                ClientId = currentClientId,
+                PetName = Input.PetName,
+                SpeciesId = Input.SpeciesId,
+                Gender = Input.Gender,
+                BirthDate = birthDate
+            });
+            await Db.SaveChangesAsync();
+        }
+
+        Navigation.NavigateTo("/my-pets");
+    }
+
+    private sealed class InputModel
+    {
+        public int PetId { get; set; }
+
+        [Required(ErrorMessage = "Введите кличку питомца.")]
+        [StringLength(100, ErrorMessage = "Кличка не должна быть длиннее 100 символов.")]
+        public string PetName { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Выберите вид животного.")]
+        [Range(1, int.MaxValue, ErrorMessage = "Выберите вид из списка.")]
+        public int SpeciesId { get; set; }
+
+        public Gender Gender { get; set; }
+        public string BirthDateString { get; set; } = "";
+    }
+}

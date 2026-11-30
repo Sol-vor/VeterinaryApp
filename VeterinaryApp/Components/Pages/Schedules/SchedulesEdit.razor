@@ -1,0 +1,182 @@
+﻿@page "/admin/schedules/edit/{Id:int?}"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@using System.ComponentModel.DataAnnotations
+@using VeterinaryApp.Data
+@using Microsoft.EntityFrameworkCore
+@inject ApplicationDbContext Db
+@inject NavigationManager Navigation
+
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>@(IsEdit ? "Редактировать расписание" : "Добавить расписание")</PageTitle>
+
+<h1>@(IsEdit ? "Редактировать расписание" : "Добавить расписание")</h1>
+
+@if (errorMessage != null)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+<EditForm Model="Input" method="post" OnValidSubmit="SaveSchedule" FormName="schedule-edit">
+    <DataAnnotationsValidator />
+
+    <div class="form-group mb-3">
+        <label for="doctor" class="form-label">Врач</label>
+        <InputSelect @bind-Value="Input.DoctorId" class="form-control" id="doctor">
+            <option value="0">Выберите врача</option>
+            @foreach (var doctor in doctors)
+            {
+                <option value="@doctor.DoctorId">@doctor.FullName (@doctor.Specialization?.SpecializationName)</option>
+            }
+        </InputSelect>
+        <ValidationMessage For="() => Input.DoctorId" class="text-danger" />
+    </div>
+
+    <div class="form-group mb-3">
+        <label for="dayOfWeek" class="form-label">День недели</label>
+        <InputSelect @bind-Value="Input.DayOfWeek" class="form-control" id="dayOfWeek">
+            <option value="0">Выберите день</option>
+            <option value="1">Понедельник</option>
+            <option value="2">Вторник</option>
+            <option value="3">Среда</option>
+            <option value="4">Четверг</option>
+            <option value="5">Пятница</option>
+            <option value="6">Суббота</option>
+            <option value="0">Воскресенье</option>
+        </InputSelect>
+        <ValidationMessage For="() => Input.DayOfWeek" class="text-danger" />
+    </div>
+
+    <div class="form-group mb-3">
+        <label for="startTime" class="form-label">Начало работы</label>
+        <InputText @bind-Value="Input.StartTimeString" type="time" class="form-control" id="startTime" />
+        <ValidationMessage For="() => Input.StartTimeString" class="text-danger" />
+    </div>
+
+    <div class="form-group mb-3">
+        <label for="endTime" class="form-label">Конец работы</label>
+        <InputText @bind-Value="Input.EndTimeString" type="time" class="form-control" id="endTime" />
+        <ValidationMessage For="() => Input.EndTimeString" class="text-danger" />
+    </div>
+
+    <button type="submit" class="btn btn-primary">Сохранить</button>
+    <a href="/admin/schedules" class="btn btn-secondary ms-2">Отмена</a>
+</EditForm>
+
+@code {
+    [Parameter]
+    public int? Id { get; set; }
+
+    [SupplyParameterFromForm(FormName = "schedule-edit")]
+    private InputModel Input { get; set; } = new();
+
+    private List<Doctor> doctors = new();
+    private bool IsEdit => Id.HasValue;
+    private string? errorMessage;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        doctors = await Db.Doctors
+            .Include(d => d.Specialization)
+            .OrderBy(d => d.FullName)
+            .ToListAsync();
+
+        if (Id.HasValue)
+        {
+            var existing = await Db.Schedules.FindAsync(Id.Value);
+            if (existing != null)
+            {
+                Input.ScheduleId = existing.ScheduleId;
+                Input.DoctorId = existing.DoctorId;
+                // Преобразуем enum в int (0=Вс, 1=Пн, ..., 6=Сб)
+                Input.DayOfWeek = (int)existing.DayOfWeek;
+                // TimeOnly форматируем как "HH:mm"
+                Input.StartTimeString = existing.StartTime.ToString("HH:mm");
+                Input.EndTimeString = existing.EndTime.ToString("HH:mm");
+            }
+            else
+            {
+                errorMessage = "Расписание не найдено.";
+            }
+        }
+    }
+
+    private async Task SaveSchedule()
+    {
+        // Парсим строку в TimeOnly
+        if (!TimeOnly.TryParse(Input.StartTimeString, out var startTime) ||
+            !TimeOnly.TryParse(Input.EndTimeString, out var endTime))
+        {
+            errorMessage = "Некорректное время.";
+            return;
+        }
+
+        if (startTime >= endTime)
+        {
+            errorMessage = "Время начала должно быть раньше времени окончания.";
+            return;
+        }
+
+        var dayOfWeek = (DayOfWeek)Input.DayOfWeek;
+
+        // Проверяем пересечение с существующим расписанием
+        var overlap = await Db.Schedules
+            .AnyAsync(s => s.DoctorId == Input.DoctorId
+                && s.DayOfWeek == dayOfWeek
+                && s.ScheduleId != (Id ?? 0)
+                && ((startTime >= s.StartTime && startTime < s.EndTime) ||
+                    (endTime > s.StartTime && endTime <= s.EndTime) ||
+                    (startTime <= s.StartTime && endTime >= s.EndTime)));
+
+        if (overlap)
+        {
+            errorMessage = "Это время пересекается с уже существующим расписанием врача.";
+            return;
+        }
+
+        if (IsEdit && Id.HasValue)
+        {
+            var schedule = await Db.Schedules.FindAsync(Id.Value);
+            if (schedule != null)
+            {
+                schedule.DoctorId = Input.DoctorId;
+                schedule.DayOfWeek = dayOfWeek;
+                schedule.StartTime = startTime;
+                schedule.EndTime = endTime;
+                await Db.SaveChangesAsync();
+            }
+        }
+        else
+        {
+            Db.Schedules.Add(new Schedule
+            {
+                DoctorId = Input.DoctorId,
+                DayOfWeek = dayOfWeek,
+                StartTime = startTime,
+                EndTime = endTime
+            });
+            await Db.SaveChangesAsync();
+        }
+
+        Navigation.NavigateTo("/admin/schedules");
+    }
+
+    private sealed class InputModel
+    {
+        public int ScheduleId { get; set; }
+
+        [Required(ErrorMessage = "Выберите врача.")]
+        [Range(1, int.MaxValue, ErrorMessage = "Выберите врача из списка.")]
+        public int DoctorId { get; set; }
+
+        [Required(ErrorMessage = "Выберите день недели.")]
+        public int DayOfWeek { get; set; }
+
+        [Required(ErrorMessage = "Укажите время начала.")]
+        public string StartTimeString { get; set; } = "";
+
+        [Required(ErrorMessage = "Укажите время окончания.")]
+        public string EndTimeString { get; set; } = "";
+    }
+}

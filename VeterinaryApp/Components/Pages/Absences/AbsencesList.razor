@@ -1,0 +1,89 @@
+﻿@page "/admin/absences"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using VeterinaryApp.Data
+@inject ApplicationDbContext Db
+@inject NavigationManager Navigation
+
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>Отсутствия врачей</PageTitle>
+
+<h1>Отсутствия врачей (отпуска, больничные)</h1>
+
+<p>
+    <NavLink class="btn btn-primary" href="/admin/absences/edit">Добавить период отсутствия</NavLink>
+</p>
+
+@if (errorMessage != null)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+@if (absencesList == null)
+{
+    <p><em>Загрузка...</em></p>
+}
+else if (absencesList.Count == 0)
+{
+    <p>Отсутствия не зарегистрированы.</p>
+}
+else
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Врач</th>
+                <th>Причина</th>
+                <th>С</th>
+                <th>По</th>
+                <th>Действия</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var absence in absencesList)
+            {
+                <tr>
+                    <td>@absence.Doctor?.FullName</td>
+                    <td>@absence.Reason</td>
+                    <td>@absence.StartDate.ToString("dd.MM.yyyy")</td>
+                    <td>@absence.EndDate.ToString("dd.MM.yyyy")</td>
+                    <td>
+                        <a href="/admin/absences/edit/@absence.DoctorAbsenceId" class="btn btn-sm btn-warning">Редактировать</a>
+                        <button type="button" class="btn btn-sm btn-danger" @onclick="() => DeleteAbsence(absence.DoctorAbsenceId)">Удалить</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<DoctorAbsence>? absencesList;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAbsences();
+    }
+
+    private async Task LoadAbsences()
+    {
+        absencesList = await Db.DoctorAbsences
+            .Include(a => a.Doctor)
+            .OrderBy(a => a.StartDate)
+            .ToListAsync();
+    }
+
+    private async Task DeleteAbsence(int absenceId)
+    {
+        errorMessage = null;
+        var absence = await Db.DoctorAbsences.FindAsync(absenceId);
+        if (absence == null) return;
+
+        Db.DoctorAbsences.Remove(absence);
+        await Db.SaveChangesAsync();
+        await LoadAbsences();
+    }
+}

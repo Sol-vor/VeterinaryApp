@@ -1,0 +1,103 @@
+﻿@page "/admin/schedules"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using VeterinaryApp.Data
+@inject ApplicationDbContext Db
+@inject NavigationManager Navigation
+
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>Расписание врачей</PageTitle>
+
+<h1>Расписание врачей</h1>
+
+<p>
+    <NavLink class="btn btn-primary" href="/admin/schedules/edit">Добавить рабочее время</NavLink>
+</p>
+
+@if (errorMessage != null)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+@if (schedulesList == null)
+{
+    <p><em>Загрузка...</em></p>
+}
+else if (schedulesList.Count == 0)
+{
+    <p>Расписание не заполнено.</p>
+}
+else
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Врач</th>
+                <th>День недели</th>
+                <th>Начало</th>
+                <th>Конец</th>
+                <th>Действия</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var schedule in schedulesList)
+            {
+                <tr>
+                    <td>@schedule.Doctor?.FullName</td>
+                    <td>@GetDayName(schedule.DayOfWeek)</td>
+                    <td>@schedule.StartTime.ToString("HH:mm")</td>
+                    <td>@schedule.EndTime.ToString("HH:mm")</td>
+                    <td>
+                        <a href="/admin/schedules/edit/@schedule.ScheduleId" class="btn btn-sm btn-warning">Редактировать</a>
+                        <button type="button" class="btn btn-sm btn-danger" @onclick="() => DeleteSchedule(schedule.ScheduleId)">Удалить</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<Schedule>? schedulesList;
+    private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadSchedules();
+    }
+
+    private async Task LoadSchedules()
+    {
+        schedulesList = await Db.Schedules
+            .Include(s => s.Doctor)
+            .OrderBy(s => s.DoctorId)
+            .ThenBy(s => s.DayOfWeek)
+            .ToListAsync();
+    }
+
+    private async Task DeleteSchedule(int scheduleId)
+    {
+        errorMessage = null;
+        var schedule = await Db.Schedules.FindAsync(scheduleId);
+        if (schedule == null) return;
+
+        Db.Schedules.Remove(schedule);
+        await Db.SaveChangesAsync();
+        await LoadSchedules();
+    }
+
+    // Перевод enum DayOfWeek на русский
+    private static string GetDayName(DayOfWeek day) => day switch
+    {
+        DayOfWeek.Monday => "Понедельник",
+        DayOfWeek.Tuesday => "Вторник",
+        DayOfWeek.Wednesday => "Среда",
+        DayOfWeek.Thursday => "Четверг",
+        DayOfWeek.Friday => "Пятница",
+        DayOfWeek.Saturday => "Суббота",
+        DayOfWeek.Sunday => "Воскресенье",
+        _ => day.ToString()
+    };
+}

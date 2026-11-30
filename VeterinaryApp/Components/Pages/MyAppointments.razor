@@ -1,0 +1,261 @@
+﻿@page "/appointments/my"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using VeterinaryApp.Data
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@inject ApplicationDbContext Db
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthStateProvider
+
+@attribute [Authorize]
+
+<PageTitle>Мои записи</PageTitle>
+
+<div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+    <h1 class="mb-0">Мои записи</h1>
+    <a href="/appointments/book" class="btn btn-primary">+ Новая запись</a>
+</div>
+
+@if (successMessage != null)
+{
+    <div class="alert alert-success">@successMessage</div>
+}
+@if (errorMessage != null)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+@if (appointments == null)
+{
+    <p><em>Загрузка...</em></p>
+}
+else if (appointments.Count == 0)
+{
+    <div class="alert alert-info">
+        У вас пока нет записей. <a href="/appointments/book">Запишитесь на приём</a> — это займёт минуту.
+    </div>
+}
+else
+{
+    <div class="filter-bar">
+        <button type="button" class="filter-tab @(filter == "upcoming" ? "is-active" : "")"
+                @onclick='() => SetFilter("upcoming")'>
+            Предстоящие (@CountBy("upcoming"))
+        </button>
+        <button type="button" class="filter-tab @(filter == "done" ? "is-active" : "")"
+                @onclick='() => SetFilter("done")'>
+            Завершённые (@CountBy("done"))
+        </button>
+        <button type="button" class="filter-tab @(filter == "cancelled" ? "is-active" : "")"
+                @onclick='() => SetFilter("cancelled")'>
+            Отменённые (@CountBy("cancelled"))
+        </button>
+        <button type="button" class="filter-tab @(filter == "all" ? "is-active" : "")"
+                @onclick='() => SetFilter("all")'>
+            Все (@appointments.Count)
+        </button>
+    </div>
+
+    @if (Filtered.Count == 0)
+    {
+        <p class="text-muted">В этой категории записей нет.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-striped align-middle">
+                <thead>
+                    <tr>
+                        <th>Питомец</th>
+                        <th>Услуга</th>
+                        <th>Врач</th>
+                        <th>Дата и время</th>
+                        <th>Статус</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in Filtered)
+                    {
+                        <tr>
+                            <td>
+                                <strong>@a.Pet?.PetName</strong>
+                                <div class="small text-muted">@a.Pet?.Species?.SpeciesName</div>
+                            </td>
+                            <td>
+                                @a.Service?.ServiceName
+                                <div class="small text-muted">@((a.EndDateTime - a.StartDateTime).TotalMinutes) мин</div>
+                            </td>
+                            <td>
+                                @a.Doctor?.FullName
+                                <div class="small text-muted">@a.Doctor?.Specialization?.SpecializationName</div>
+                            </td>
+                            <td>@a.StartDateTime.ToString("dd.MM.yyyy HH:mm")</td>
+                            <td><span class="badge @BadgeClass(a.AppointmentStatus?.AppointmentStatusName)">@a.AppointmentStatus?.AppointmentStatusName</span></td>
+                            <td class="text-end">
+                                @if (CanCancel(a))
+                                {
+                                    @if (confirmCancelId == a.AppointmentId)
+                                    {
+                                        <span class="me-2 small">Отменить запись?</span>
+                                        <button type="button" class="btn btn-sm btn-danger" disabled="@isBusy"
+                                                @onclick="() => CancelConfirmed(a.AppointmentId)">
+                                            Да
+                                        </button>
+                                        <button type="button" class="btn btn-sm btn-secondary" disabled="@isBusy"
+                                                @onclick="() => confirmCancelId = null">
+                                            Нет
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" class="btn btn-sm btn-outline-danger"
+                                                @onclick="() => RequestCancel(a.AppointmentId)">
+                                            Отменить
+                                        </button>
+                                    }
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private List<Appointment>? appointments;
+    private int currentClientId;
+    private string filter = "upcoming";
+    private string? errorMessage;
+    private string? successMessage;
+    private int? confirmCancelId;
+    private bool isBusy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthStateProvider.GetAuthenticationStateAsync();
+        var userId = auth.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+        if (string.IsNullOrEmpty(userId))
+        {
+            errorMessage = "Пользователь не авторизован.";
+            return;
+        }
+
+        var client = await Db.Clients.FirstOrDefaultAsync(c => c.UserId == userId);
+        if (client == null)
+        {
+            errorMessage = "Профиль клиента не найден.";
+            return;
+        }
+
+        currentClientId = client.ClientId;
+        await LoadAppointments();
+    }
+
+    private async Task LoadAppointments()
+    {
+        appointments = await Db.Appointments
+            .Include(a => a.Pet).ThenInclude(p => p.Species)
+            .Include(a => a.Doctor).ThenInclude(d => d.Specialization)
+            .Include(a => a.Service)
+            .Include(a => a.AppointmentStatus)
+            .Where(a => a.Pet.ClientId == currentClientId)
+            .OrderByDescending(a => a.StartDateTime)
+            .ToListAsync();
+    }
+
+    private List<Appointment> Filtered => appointments == null ? new() : filter switch
+    {
+        "upcoming" => appointments.Where(a => a.AppointmentStatus?.AppointmentStatusName == "Создана" && a.StartDateTime > DateTime.Now).ToList(),
+        "done" => appointments.Where(a => a.AppointmentStatus?.AppointmentStatusName == "Завершена").ToList(),
+        "cancelled" => appointments.Where(a => a.AppointmentStatus?.AppointmentStatusName == "Отменена").ToList(),
+        _ => appointments
+    };
+
+    private int CountBy(string f) => appointments == null ? 0 : f switch
+    {
+        "upcoming" => appointments.Count(a => a.AppointmentStatus?.AppointmentStatusName == "Создана" && a.StartDateTime > DateTime.Now),
+        "done" => appointments.Count(a => a.AppointmentStatus?.AppointmentStatusName == "Завершена"),
+        "cancelled" => appointments.Count(a => a.AppointmentStatus?.AppointmentStatusName == "Отменена"),
+        _ => appointments.Count
+    };
+
+    private void SetFilter(string f)
+    {
+        filter = f;
+        confirmCancelId = null;
+    }
+
+    private static bool CanCancel(Appointment a) =>
+        a.AppointmentStatus?.AppointmentStatusName == "Создана" && a.StartDateTime > DateTime.Now;
+
+    private static string BadgeClass(string? status) => status switch
+    {
+        "Создана" => "bg-primary",
+        "Завершена" => "bg-success",
+        "Отменена" => "bg-secondary",
+        _ => "bg-light text-dark"
+    };
+
+    private void RequestCancel(int id)
+    {
+        confirmCancelId = id;
+        successMessage = null;
+        errorMessage = null;
+    }
+
+    private async Task CancelConfirmed(int id)
+    {
+        isBusy = true;
+        errorMessage = null;
+        successMessage = null;
+
+        try
+        {
+            var appointment = await Db.Appointments
+                .Include(a => a.AppointmentStatus)
+                .Include(a => a.Pet)
+                .FirstOrDefaultAsync(a => a.AppointmentId == id);
+
+            if (appointment == null || appointment.Pet.ClientId != currentClientId)
+            {
+                errorMessage = "Запись не найдена.";
+                return;
+            }
+
+            if (!CanCancel(appointment))
+            {
+                errorMessage = "Эту запись уже нельзя отменить.";
+                return;
+            }
+
+            var cancelledStatus = await Db.AppointmentStatuses
+                .FirstOrDefaultAsync(s => s.AppointmentStatusName == "Отменена");
+            if (cancelledStatus == null)
+            {
+                errorMessage = "В базе не настроен статус 'Отменена'.";
+                return;
+            }
+
+            appointment.AppointmentStatusId = cancelledStatus.AppointmentStatusId;
+            await Db.SaveChangesAsync();
+
+            await LoadAppointments();
+            successMessage = "Запись отменена. Время снова свободно для других клиентов.";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Ошибка: {ex.InnerException?.Message ?? ex.Message}";
+        }
+        finally
+        {
+            confirmCancelId = null;
+            isBusy = false;
+        }
+    }
+}

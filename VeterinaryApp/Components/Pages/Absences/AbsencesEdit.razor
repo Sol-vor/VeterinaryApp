@@ -1,0 +1,171 @@
+﻿@page "/admin/absences/edit/{Id:int?}"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@using System.ComponentModel.DataAnnotations
+@using VeterinaryApp.Data
+@using Microsoft.EntityFrameworkCore
+@inject ApplicationDbContext Db
+@inject NavigationManager Navigation
+
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>@(IsEdit ? "Редактировать отсутствие" : "Добавить отсутствие")</PageTitle>
+
+<h1>@(IsEdit ? "Редактировать отсутствие" : "Добавить отсутствие")</h1>
+
+@if (errorMessage != null)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+<EditForm Model="Input" method="post" OnValidSubmit="SaveAbsence" FormName="absence-edit">
+    <DataAnnotationsValidator />
+
+    <div class="form-group mb-3">
+        <label for="doctor" class="form-label">Врач</label>
+        <InputSelect @bind-Value="Input.DoctorId" class="form-control" id="doctor">
+            <option value="0">Выберите врача</option>
+            @foreach (var doctor in doctors)
+            {
+                <option value="@doctor.DoctorId">@doctor.FullName</option>
+            }
+        </InputSelect>
+        <ValidationMessage For="() => Input.DoctorId" class="text-danger" />
+    </div>
+
+    <div class="form-group mb-3">
+        <label for="reason" class="form-label">Причина</label>
+        <InputSelect @bind-Value="Input.Reason" class="form-control" id="reason">
+            <option value="">Выберите причину</option>
+            <option value="Отпуск">Отпуск</option>
+            <option value="Больничный">Больничный</option>
+            <option value="Отгул">Отгул</option>
+            <option value="Командировка">Командировка</option>
+        </InputSelect>
+        <ValidationMessage For="() => Input.Reason" class="text-danger" />
+    </div>
+
+    <div class="form-group mb-3">
+        <label for="startDate" class="form-label">Начало периода</label>
+        <InputText @bind-Value="Input.StartDateString" type="date" class="form-control" id="startDate" />
+        <ValidationMessage For="() => Input.StartDateString" class="text-danger" />
+    </div>
+
+    <div class="form-group mb-3">
+        <label for="endDate" class="form-label">Конец периода</label>
+        <InputText @bind-Value="Input.EndDateString" type="date" class="form-control" id="endDate" />
+        <ValidationMessage For="() => Input.EndDateString" class="text-danger" />
+    </div>
+
+    <button type="submit" class="btn btn-primary">Сохранить</button>
+    <a href="/admin/absences" class="btn btn-secondary ms-2">Отмена</a>
+</EditForm>
+
+@code {
+    [Parameter]
+    public int? Id { get; set; }
+
+    [SupplyParameterFromForm(FormName = "absence-edit")]
+    private InputModel Input { get; set; } = new();
+
+    private List<Doctor> doctors = new();
+    private bool IsEdit => Id.HasValue;
+    private string? errorMessage;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        doctors = await Db.Doctors
+            .OrderBy(d => d.FullName)
+            .ToListAsync();
+
+        if (Id.HasValue)
+        {
+            var existing = await Db.DoctorAbsences.FindAsync(Id.Value);
+            if (existing != null)
+            {
+                Input.DoctorAbsenceId = existing.DoctorAbsenceId;
+                Input.DoctorId = existing.DoctorId;
+                Input.Reason = existing.Reason;
+                Input.StartDateString = existing.StartDate.ToString("yyyy-MM-dd");
+                Input.EndDateString = existing.EndDate.ToString("yyyy-MM-dd");
+            }
+            else
+            {
+                errorMessage = "Запись не найдена.";
+            }
+        }
+    }
+
+    private async Task SaveAbsence()
+    {
+        if (!DateTime.TryParse(Input.StartDateString, out var startDate) ||
+            !DateTime.TryParse(Input.EndDateString, out var endDate))
+        {
+            errorMessage = "Некорректная дата.";
+            return;
+        }
+
+        if (startDate > endDate)
+        {
+            errorMessage = "Дата начала не может быть позже даты окончания.";
+            return;
+        }
+
+        // Проверяем пересечение с другими отсутствиями этого врача
+        var overlap = await Db.DoctorAbsences
+            .AnyAsync(a => a.DoctorId == Input.DoctorId
+                && a.DoctorAbsenceId != (Id ?? 0)
+                && startDate <= a.EndDate
+                && endDate >= a.StartDate);
+
+        if (overlap)
+        {
+            errorMessage = "Этот период пересекается с уже существующим отсутствием врача.";
+            return;
+        }
+
+        if (IsEdit && Id.HasValue)
+        {
+            var absence = await Db.DoctorAbsences.FindAsync(Id.Value);
+            if (absence != null)
+            {
+                absence.DoctorId = Input.DoctorId;
+                absence.Reason = Input.Reason;
+                absence.StartDate = startDate;
+                absence.EndDate = endDate;
+                await Db.SaveChangesAsync();
+            }
+        }
+        else
+        {
+            Db.DoctorAbsences.Add(new DoctorAbsence
+            {
+                DoctorId = Input.DoctorId,
+                Reason = Input.Reason,
+                StartDate = startDate,
+                EndDate = endDate
+            });
+            await Db.SaveChangesAsync();
+        }
+
+        Navigation.NavigateTo("/admin/absences");
+    }
+
+    private sealed class InputModel
+    {
+        public int DoctorAbsenceId { get; set; }
+
+        [Required(ErrorMessage = "Выберите врача.")]
+        [Range(1, int.MaxValue, ErrorMessage = "Выберите врача из списка.")]
+        public int DoctorId { get; set; }
+
+        [Required(ErrorMessage = "Выберите причину.")]
+        public string Reason { get; set; } = "";
+
+        [Required(ErrorMessage = "Укажите дату начала.")]
+        public string StartDateString { get; set; } = "";
+
+        [Required(ErrorMessage = "Укажите дату окончания.")]
+        public string EndDateString { get; set; } = "";
+    }
+}
