@@ -1,0 +1,244 @@
+﻿@page "/doctor/records/{AppointmentId:int}"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.EntityFrameworkCore
+@using VeterinaryApp.Data
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@inject ApplicationDbContext Db
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthStateProvider
+
+@attribute [Authorize(Roles = "Doctor")]
+
+<PageTitle>Медкарта приёма</PageTitle>
+
+<h1>@(isEdit ? "Медкарта приёма" : "Завершение приёма")</h1>
+
+@if (errorMessage != null)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+@if (appointment == null)
+{
+    @if (errorMessage == null)
+    {
+        <p><em>Загрузка...</em></p>
+    }
+}
+else
+{
+    <div class="card mb-4">
+        <div class="card-body">
+            <h5 class="card-title">Приём @appointment.StartDateTime.ToString("dd.MM.yyyy HH:mm")</h5>
+            <p class="mb-1"><strong>Питомец:</strong> @appointment.Pet?.PetName (@appointment.Pet?.Species?.SpeciesName)</p>
+            <p class="mb-1"><strong>Услуга:</strong> @appointment.Service?.ServiceName</p>
+            <p class="mb-0"><strong>Комментарий клиента:</strong> @(string.IsNullOrWhiteSpace(appointment.Comment) ? "—" : appointment.Comment)</p>
+        </div>
+    </div>
+
+    <EditForm Model="Input" method="post" OnValidSubmit="Save" FormName="record-edit">
+        <DataAnnotationsValidator />
+
+        <div class="form-group mb-3">
+            <label class="form-label">Жалобы</label>
+            <InputTextArea @bind-Value="Input.Complaints" class="form-control" rows="2" />
+        </div>
+
+        <div class="form-group mb-3">
+            <label class="form-label">Диагноз *</label>
+            <InputTextArea @bind-Value="Input.Diagnosis" class="form-control" rows="2" />
+            <ValidationMessage For="() => Input.Diagnosis" class="text-danger" />
+        </div>
+
+        <div class="form-group mb-3">
+            <label class="form-label">Лечение *</label>
+            <InputTextArea @bind-Value="Input.Treatment" class="form-control" rows="3" />
+            <ValidationMessage For="() => Input.Treatment" class="text-danger" />
+        </div>
+
+        <div class="form-group mb-3">
+            <label class="form-label">Рекомендации</label>
+            <InputTextArea @bind-Value="Input.Recommendations" class="form-control" rows="2" />
+        </div>
+
+        <div class="row">
+            <div class="col-md-4 form-group mb-3">
+                <label class="form-label">Вес, кг</label>
+                <InputNumber @bind-Value="Input.Weight" class="form-control" step="0.01" />
+                <ValidationMessage For="() => Input.Weight" class="text-danger" />
+            </div>
+            <div class="col-md-4 form-group mb-3">
+                <label class="form-label">Температура, °C</label>
+                <InputNumber @bind-Value="Input.Temperature" class="form-control" step="0.1" />
+                <ValidationMessage For="() => Input.Temperature" class="text-danger" />
+            </div>
+            <div class="col-md-4 form-group mb-3">
+                <label class="form-label">Дата следующего визита</label>
+                <InputText @bind-Value="Input.NextVisitDateString" type="date" class="form-control" />
+            </div>
+        </div>
+
+        <button type="submit" class="btn btn-success" disabled="@isSaving">
+            @(isSaving ? "Сохраняем..." : (isEdit ? "Сохранить медкарту" : "Сохранить медкарту и завершить приём"))
+        </button>
+        <a href="/doctor/appointments" class="btn btn-secondary ms-2">Отмена</a>
+    </EditForm>
+}
+
+@code {
+    [Parameter]
+    public int AppointmentId { get; set; }
+
+    [SupplyParameterFromForm(FormName = "record-edit")]
+    private InputModel Input { get; set; } = new();
+
+    private Appointment? appointment;
+    private bool isEdit;
+    private bool isSaving;
+    private string? errorMessage;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var auth = await AuthStateProvider.GetAuthenticationStateAsync();
+        var userId = auth.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+        var doctor = await Db.Doctors.FirstOrDefaultAsync(d => d.UserId == userId);
+        if (doctor == null)
+        {
+            errorMessage = "Профиль врача не найден.";
+            return;
+        }
+
+        appointment = await Db.Appointments
+            .Include(a => a.Pet).ThenInclude(p => p.Species)
+            .Include(a => a.Service)
+            .Include(a => a.AppointmentStatus)
+            .Include(a => a.MedicalRecord)
+            .FirstOrDefaultAsync(a => a.AppointmentId == AppointmentId && a.DoctorId == doctor.DoctorId);
+
+        if (appointment == null)
+        {
+            errorMessage = "Приём не найден.";
+            return;
+        }
+
+        if (appointment.AppointmentStatus?.AppointmentStatusName == "Отменена")
+        {
+            errorMessage = "Приём отменён — медкарта не создаётся.";
+            appointment = null;
+            return;
+        }
+
+        if (appointment.MedicalRecord != null)
+        {
+            isEdit = true;
+            var r = appointment.MedicalRecord;
+            Input.Complaints = r.Complaints;
+            Input.Diagnosis = r.Diagnosis;
+            Input.Treatment = r.Treatment;
+            Input.Recommendations = r.Recommendations;
+            Input.Weight = r.Weight;
+            Input.Temperature = r.Temperature;
+            Input.NextVisitDateString = r.NextVisitDate?.ToString("yyyy-MM-dd") ?? "";
+        }
+    }
+
+    private async Task Save()
+    {
+        if (appointment == null) return;
+
+        isSaving = true;
+        errorMessage = null;
+
+        try
+        {
+            DateOnly? nextVisit = null;
+            if (!string.IsNullOrWhiteSpace(Input.NextVisitDateString))
+            {
+                if (!DateOnly.TryParse(Input.NextVisitDateString, out var nv))
+                {
+                    errorMessage = "Некорректная дата следующего визита.";
+                    return;
+                }
+                if (nv < DateOnly.FromDateTime(DateTime.Today))
+                {
+                    errorMessage = "Дата следующего визита не может быть в прошлом.";
+                    return;
+                }
+                nextVisit = nv;
+            }
+
+            if (isEdit && appointment.MedicalRecord != null)
+            {
+                var r = appointment.MedicalRecord;
+                r.Complaints = Input.Complaints;
+                r.Diagnosis = Input.Diagnosis;
+                r.Treatment = Input.Treatment;
+                r.Recommendations = Input.Recommendations;
+                r.Weight = Input.Weight;
+                r.Temperature = Input.Temperature;
+                r.NextVisitDate = nextVisit;
+            }
+            else
+            {
+                Db.MedicalRecords.Add(new MedicalRecord
+                {
+                    AppointmentId = appointment.AppointmentId,
+                    Complaints = Input.Complaints,
+                    Diagnosis = Input.Diagnosis,
+                    Treatment = Input.Treatment,
+                    Recommendations = Input.Recommendations,
+                    Weight = Input.Weight,
+                    Temperature = Input.Temperature,
+                    NextVisitDate = nextVisit,
+                    CreatedAt = DateTime.Now
+                });
+
+                var doneStatus = await Db.AppointmentStatuses
+                    .FirstOrDefaultAsync(s => s.AppointmentStatusName == "Завершена");
+                if (doneStatus == null)
+                {
+                    errorMessage = "В базе не настроен статус 'Завершена'.";
+                    return;
+                }
+                appointment.AppointmentStatusId = doneStatus.AppointmentStatusId;
+            }
+
+            // Карта и статус сохраняются 
+            await Db.SaveChangesAsync();
+            Navigation.NavigateTo("/doctor/appointments");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Ошибка: {ex.InnerException?.Message ?? ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private sealed class InputModel
+    {
+        public string? Complaints { get; set; }
+
+        [Required(ErrorMessage = "Укажите диагноз.")]
+        public string Diagnosis { get; set; } = "";
+
+        [Required(ErrorMessage = "Опишите лечение.")]
+        public string Treatment { get; set; } = "";
+
+        public string? Recommendations { get; set; }
+
+        [Range(0, 9999.99, ErrorMessage = "Вес вне допустимого диапазона.")]
+        public decimal? Weight { get; set; }
+
+        [Range(0, 999.9, ErrorMessage = "Температура вне допустимого диапазона.")]
+        public decimal? Temperature { get; set; }
+
+        public string NextVisitDateString { get; set; } = "";
+    }
+}

@@ -37,7 +37,9 @@ else
                 <th>Название услуги</th>
                 <th>Длительность (мин)</th>
                 <th>Цена (₽)</th>
+                <AuthorizeView Roles="Admin">
                 <th>Действия</th>
+                </AuthorizeView>
             </tr>
         </thead>
         <tbody>
@@ -46,7 +48,7 @@ else
                 <tr>
                     <td>@service.ServiceName</td>
                     <td>@service.DurationMinutes</td>
-                    <td>@service.Price.ToString("N2") ₽</td> @* Форматирование цены с копейками *@
+                    <td>@service.Price.ToString("N2") ₽</td>
                     <td>
                         <AuthorizeView Roles="Admin">
                         <a href="/admin/services/edit/@service.ServiceId" class="btn btn-sm btn-warning">Редактировать</a>

@@ -1,0 +1,257 @@
+﻿@page "/admin/appointments"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using VeterinaryApp.Data
+@inject ApplicationDbContext Db
+
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>Записи клиники</PageTitle>
+
+<h1>Записи клиники</h1>
+
+@if (successMessage != null)
+{
+    <div class="alert alert-success">@successMessage</div>
+}
+@if (errorMessage != null)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+@if (appointments == null)
+{
+    <p><em>Загрузка...</em></p>
+}
+else
+{
+    <div class="form-group mb-3">
+        <input type="text" class="form-control" placeholder="Поиск: питомец, врач, услуга или телефон клиента..."
+               @bind="search" @bind:event="oninput" />
+    </div>
+
+    <div class="filter-bar">
+        <button type="button" class="filter-tab @(statusFilter == "all" ? "is-active" : "")"
+                @onclick='() => SetFilter("all")'>
+            Все (@appointments.Count)
+        </button>
+        <button type="button" class="filter-tab @(statusFilter == "Создана" ? "is-active" : "")"
+                @onclick='() => SetFilter("Создана")'>
+            Создана (@CountBy("Создана"))
+        </button>
+        <button type="button" class="filter-tab @(statusFilter == "Завершена" ? "is-active" : "")"
+                @onclick='() => SetFilter("Завершена")'>
+            Завершена (@CountBy("Завершена"))
+        </button>
+        <button type="button" class="filter-tab @(statusFilter == "Неявка" ? "is-active" : "")"
+                @onclick='() => SetFilter("Неявка")'>
+            Неявка (@CountBy("Неявка"))
+        </button>
+        <button type="button" class="filter-tab @(statusFilter == "Отменена" ? "is-active" : "")"
+                @onclick='() => SetFilter("Отменена")'>
+            Отменена (@CountBy("Отменена"))
+        </button>
+    </div>
+
+    @if (Filtered.Count == 0)
+    {
+        <p class="text-muted">Ничего не найдено.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-striped align-middle">
+                <thead>
+                    <tr>
+                        <th>Дата и время</th>
+                        <th>Питомец</th>
+                        <th>Клиент</th>
+                        <th>Врач</th>
+                        <th>Услуга</th>
+                        <th>Статус</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var a in Filtered)
+                    {
+                        <tr>
+                            <td>
+                                <strong>@a.StartDateTime.ToString("dd.MM.yyyy HH:mm")</strong>
+                                <div class="small text-muted">до @a.EndDateTime.ToString("HH:mm")</div>
+                            </td>
+                            <td>
+                                @a.Pet?.PetName
+                                <div class="small text-muted">@a.Pet?.Species?.SpeciesName</div>
+                            </td>
+                            <td>@GetPhone(a.Pet?.ClientId ?? 0)</td>
+                            <td>@a.Doctor?.FullName</td>
+                            <td>@a.Service?.ServiceName</td>
+                            <td><span class="badge @BadgeClass(a.AppointmentStatus?.AppointmentStatusName)">@a.AppointmentStatus?.AppointmentStatusName</span></td>
+                            <td class="text-end">
+                                @if (a.AppointmentStatus?.AppointmentStatusName == "Создана")
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-warning" disabled="@isBusy"
+                                            @onclick='() => SetStatus(a.AppointmentId, "Неявка")'>
+                                        Неявка
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-danger ms-1" disabled="@isBusy"
+                                            @onclick='() => SetStatus(a.AppointmentId, "Отменена")'>
+                                        Отменить
+                                    </button>
+                                }
+                                else if (a.AppointmentStatus?.AppointmentStatusName == "Неявка")
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-primary" disabled="@isBusy"
+                                            @onclick='() => SetStatus(a.AppointmentId, "Создана")'>
+                                        В работу
+                                    </button>
+                                    <button type="button" class="btn btn-sm btn-outline-danger ms-1" disabled="@isBusy"
+											@onclick='() => SetStatus(a.AppointmentId, "Отменена")'>
+                                        Отменить
+                                    </button>
+                                }
+                                else if (a.AppointmentStatus?.AppointmentStatusName == "Отменена")
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-primary" disabled="@isBusy"
+											@onclick='() => SetStatus(a.AppointmentId, "Создана")'>
+                                        В работу
+                                    </button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    private List<Appointment>? appointments;
+    private Dictionary<int, string> clientPhones = new();
+    private string search = "";
+    private string statusFilter = "all";
+    private string? errorMessage;
+    private string? successMessage;
+    private bool isBusy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        appointments = await Db.Appointments
+            .Include(a => a.Pet).ThenInclude(p => p.Species)
+            .Include(a => a.Doctor)
+            .Include(a => a.Service)
+            .Include(a => a.AppointmentStatus)
+            .OrderByDescending(a => a.StartDateTime)
+            .ToListAsync();
+
+        // Телефоны клиентов
+        clientPhones = await (
+            from c in Db.Clients
+            join u in Db.Users on c.UserId equals u.Id
+            select new { c.ClientId, u.PhoneNumber }
+        ).ToDictionaryAsync(x => x.ClientId, x => x.PhoneNumber ?? "—");
+    }
+
+    private string GetPhone(int clientId) =>
+        clientPhones.TryGetValue(clientId, out var phone) ? phone : "—";
+
+    private List<Appointment> Filtered
+    {
+        get
+        {
+            if (appointments == null) return new();
+
+            var query = appointments.AsEnumerable();
+
+            if (statusFilter != "all")
+                query = query.Where(a => a.AppointmentStatus?.AppointmentStatusName == statusFilter);
+
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                var s = search.Trim().ToLower();
+                query = query.Where(a =>
+                    (a.Pet?.PetName ?? "").ToLower().Contains(s) ||
+                    (a.Doctor?.FullName ?? "").ToLower().Contains(s) ||
+                    (a.Service?.ServiceName ?? "").ToLower().Contains(s) ||
+                    GetPhone(a.Pet?.ClientId ?? 0).ToLower().Contains(s));
+            }
+
+            return query.ToList();
+        }
+    }
+
+    private int CountBy(string status) =>
+        appointments?.Count(a => a.AppointmentStatus?.AppointmentStatusName == status) ?? 0;
+
+    private void SetFilter(string f)
+    {
+        statusFilter = f;
+        successMessage = null;
+        errorMessage = null;
+    }
+
+    private static string BadgeClass(string? status) => status switch
+    {
+        "Создана" => "bg-primary",
+        "Завершена" => "bg-success",
+        "Неявка" => "bg-warning text-dark",
+        "Отменена" => "bg-secondary",
+        _ => "bg-light text-dark"
+    };
+
+    private async Task SetStatus(int appointmentId, string targetName)
+    {
+        isBusy = true;
+        errorMessage = null;
+        successMessage = null;
+
+        try
+        {
+            var appointment = await Db.Appointments
+                .Include(a => a.AppointmentStatus)
+                .FirstOrDefaultAsync(a => a.AppointmentId == appointmentId);
+
+            if (appointment == null)
+            {
+                errorMessage = "Запись не найдена.";
+                return;
+            }
+
+            if (appointment.AppointmentStatus?.AppointmentStatusName == "Завершена")
+            {
+                errorMessage = "Завершённый приём нельзя изменить — у него есть медкарта.";
+                return;
+            }
+
+            var target = await Db.AppointmentStatuses
+                .FirstOrDefaultAsync(s => s.AppointmentStatusName == targetName);
+            if (target == null)
+            {
+                errorMessage = $"Статус '{targetName}' не найден в справочнике.";
+                return;
+            }
+
+            appointment.AppointmentStatusId = target.AppointmentStatusId;
+            await Db.SaveChangesAsync();
+
+            await LoadData();
+            successMessage = $"Статус записи изменён на '{targetName}'.";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Ошибка: {ex.InnerException?.Message ?? ex.Message}";
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+}

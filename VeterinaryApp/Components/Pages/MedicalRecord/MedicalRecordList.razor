@@ -1,0 +1,125 @@
+﻿@page "/records/{AppointmentId:int}"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using VeterinaryApp.Data
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthStateProvider
+
+@attribute [Authorize]
+
+<PageTitle>Медкарта</PageTitle>
+
+<h1>Медкарта приёма</h1>
+
+@if (errorMessage != null)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+@if (appointment == null)
+{
+    @if (errorMessage == null)
+    {
+        <p><em>Загрузка...</em></p>
+    }
+}
+else
+{
+    <div class="card mb-3">
+        <div class="card-body">
+            <p class="mb-1"><strong>Дата приёма:</strong> @appointment.StartDateTime.ToString("dd.MM.yyyy HH:mm")</p>
+            <p class="mb-1"><strong>Питомец:</strong> @appointment.Pet?.PetName (@appointment.Pet?.Species?.SpeciesName)</p>
+            <p class="mb-1"><strong>Врач:</strong> @appointment.Doctor?.FullName</p>
+            <p class="mb-0"><strong>Услуга:</strong> @appointment.Service?.ServiceName</p>
+        </div>
+    </div>
+
+    @if (appointment.MedicalRecord == null)
+    {
+        <div class="alert alert-info">Медкарта ещё не создана.</div>
+    }
+    else
+    {
+        var r = appointment.MedicalRecord;
+        <div class="card">
+            <div class="card-body">
+                <dl class="row mb-0">
+                    <dt class="col-sm-3">Жалобы</dt>
+                    <dd class="col-sm-9">@(string.IsNullOrWhiteSpace(r.Complaints) ? "—" : r.Complaints)</dd>
+
+                    <dt class="col-sm-3">Диагноз</dt>
+                    <dd class="col-sm-9">@r.Diagnosis</dd>
+
+                    <dt class="col-sm-3">Лечение</dt>
+                    <dd class="col-sm-9">@r.Treatment</dd>
+
+                    <dt class="col-sm-3">Рекомендации</dt>
+                    <dd class="col-sm-9">@(string.IsNullOrWhiteSpace(r.Recommendations) ? "—" : r.Recommendations)</dd>
+
+                    <dt class="col-sm-3">Вес</dt>
+                    <dd class="col-sm-9">@(r.Weight.HasValue ? $"{r.Weight} кг" : "—")</dd>
+
+                    <dt class="col-sm-3">Температура</dt>
+                    <dd class="col-sm-9">@(r.Temperature.HasValue ? $"{r.Temperature} °C" : "—")</dd>
+
+                    <dt class="col-sm-3">Следующий визит</dt>
+                    <dd class="col-sm-9">@(r.NextVisitDate?.ToString("dd.MM.yyyy") ?? "—")</dd>
+
+                    <dt class="col-sm-3">Карта создана</dt>
+                    <dd class="col-sm-9">@r.CreatedAt.ToString("dd.MM.yyyy HH:mm")</dd>
+                </dl>
+            </div>
+        </div>
+    }
+
+    <a href="@backHref" class="btn btn-secondary mt-3">Назад</a>
+}
+
+@code {
+    [Parameter]
+    public int AppointmentId { get; set; }
+
+    private Appointment? appointment;
+    private string? errorMessage;
+    private string backHref = "/appointments/my";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var auth = await AuthStateProvider.GetAuthenticationStateAsync();
+        var userId = auth.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (string.IsNullOrEmpty(userId))
+        {
+            errorMessage = "Пользователь не авторизован.";
+            return;
+        }
+
+        appointment = await Db.Appointments
+            .Include(a => a.Pet).ThenInclude(p => p.Species)
+            .Include(a => a.Doctor)
+            .Include(a => a.Service)
+            .Include(a => a.MedicalRecord)
+            .FirstOrDefaultAsync(a => a.AppointmentId == AppointmentId);
+
+        if (appointment == null)
+        {
+            errorMessage = "Приём не найден.";
+            return;
+        }
+
+        var isAdmin = auth.User.IsInRole("Admin");
+        var isDoctor = await Db.Doctors.AnyAsync(d => d.UserId == userId && d.DoctorId == appointment.DoctorId);
+        var isClient = await Db.Clients.AnyAsync(c => c.UserId == userId && c.ClientId == appointment.Pet.ClientId);
+
+        if (!isAdmin && !isDoctor && !isClient)
+        {
+            errorMessage = "У вас нет доступа к этой медкарте.";
+            appointment = null;
+            return;
+        }
+
+        backHref = isDoctor ? "/doctor/appointments" : "/appointments/my";
+    }
+}

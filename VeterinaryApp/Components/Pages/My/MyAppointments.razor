@@ -6,7 +6,6 @@
 @using System.Security.Claims
 @using Microsoft.AspNetCore.Components.Authorization
 @inject ApplicationDbContext Db
-@inject NavigationManager Navigation
 @inject AuthenticationStateProvider AuthStateProvider
 
 @attribute [Authorize]
@@ -51,6 +50,10 @@ else
         <button type="button" class="filter-tab @(filter == "cancelled" ? "is-active" : "")"
                 @onclick='() => SetFilter("cancelled")'>
             Отменённые (@CountBy("cancelled"))
+        </button>
+        <button type="button" class="filter-tab @(filter == "noshow" ? "is-active" : "")"
+                @onclick='() => SetFilter("noshow")'>
+            Неявки (@CountBy("noshow"))
         </button>
         <button type="button" class="filter-tab @(filter == "all" ? "is-active" : "")"
                 @onclick='() => SetFilter("all")'>
@@ -115,8 +118,12 @@ else
                                                 @onclick="() => RequestCancel(a.AppointmentId)">
                                             Отменить
                                         </button>
-                                    }
+                                    }   
                                 }
+                                @if (a.AppointmentStatus?.AppointmentStatusName == "Завершена")
+                                    {
+                                        <a href="/records/@a.AppointmentId" class="btn btn-sm btn-outline-primary">Медкарта</a>
+                                    }
                             </td>
                         </tr>
                     }
@@ -173,6 +180,7 @@ else
     {
         "upcoming" => appointments.Where(a => a.AppointmentStatus?.AppointmentStatusName == "Создана" && a.StartDateTime > DateTime.Now).ToList(),
         "done" => appointments.Where(a => a.AppointmentStatus?.AppointmentStatusName == "Завершена").ToList(),
+        "noshow" => appointments.Where(a => a.AppointmentStatus?.AppointmentStatusName == "Неявка").ToList(),
         "cancelled" => appointments.Where(a => a.AppointmentStatus?.AppointmentStatusName == "Отменена").ToList(),
         _ => appointments
     };
@@ -181,6 +189,7 @@ else
     {
         "upcoming" => appointments.Count(a => a.AppointmentStatus?.AppointmentStatusName == "Создана" && a.StartDateTime > DateTime.Now),
         "done" => appointments.Count(a => a.AppointmentStatus?.AppointmentStatusName == "Завершена"),
+        "noshow" => appointments.Count(a => a.AppointmentStatus?.AppointmentStatusName == "Неявка"),
         "cancelled" => appointments.Count(a => a.AppointmentStatus?.AppointmentStatusName == "Отменена"),
         _ => appointments.Count
     };
@@ -198,6 +207,7 @@ else
     {
         "Создана" => "bg-primary",
         "Завершена" => "bg-success",
+        "Неявка" => "bg-warning",
         "Отменена" => "bg-secondary",
         _ => "bg-light text-dark"
     };

@@ -12,6 +12,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
+builder.Services.AddHostedService<VeterinaryApp.Services.AppointmentNoShowService>();
+
 builder.Services.AddScoped<FileUploadHelper>();
 
 builder.Services.AddCascadingAuthenticationState();
@@ -51,6 +53,22 @@ builder.Services.AddIdentityCore<ApplicationUser>(options =>
 builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSender>();
 
 var app = builder.Build();
+
+//Справочник статусов 
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    var required = new[] { "Создана", "Отменена", "Завершена", "Неявка" };
+    var existing = await db.AppointmentStatuses
+        .Select(s => s.AppointmentStatusName)
+        .ToListAsync();
+
+    foreach (var name in required.Except(existing))
+    {
+        db.AppointmentStatuses.Add(new AppointmentStatus { AppointmentStatusName = name });
+    }
+    await db.SaveChangesAsync();
+}
 
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())

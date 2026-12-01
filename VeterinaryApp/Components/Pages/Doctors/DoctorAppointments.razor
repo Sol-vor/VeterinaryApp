@@ -15,10 +15,6 @@
 <h1>Мои приёмы</h1>
 <p class="text-muted">@doctorName</p>
 
-@if (successMessage != null)
-{
-    <div class="alert alert-success">@successMessage</div>
-}
 @if (errorMessage != null)
 {
     <div class="alert alert-danger">@errorMessage</div>
@@ -42,6 +38,10 @@ else
         <button type="button" class="filter-tab @(filter == "done" ? "is-active" : "")"
                 @onclick='() => SetFilter("done")'>
             Завершённые (@CountBy("done"))
+        </button>
+        <button type="button" class="filter-tab @(filter == "noshow" ? "is-active" : "")"
+                @onclick='() => SetFilter("noshow")'>
+            Неявки (@CountBy("noshow"))
         </button>
         <button type="button" class="filter-tab @(filter == "all" ? "is-active" : "")"
                 @onclick='() => SetFilter("all")'>
@@ -85,25 +85,15 @@ else
                             <td class="text-end">
                                 @if (a.AppointmentStatus?.AppointmentStatusName == "Создана")
                                 {
-                                    @if (confirmCompleteId == a.AppointmentId)
-                                    {
-                                        <span class="me-2 small">Завершить приём?</span>
-                                        <button type="button" class="btn btn-sm btn-success" disabled="@isBusy"
-                                                @onclick="() => CompleteConfirmed(a.AppointmentId)">
-                                            Да
-                                        </button>
-                                        <button type="button" class="btn btn-sm btn-secondary" disabled="@isBusy"
-                                                @onclick="() => confirmCompleteId = null">
-                                            Нет
-                                        </button>
-                                    }
-                                    else
-                                    {
-                                        <button type="button" class="btn btn-sm btn-outline-success"
-                                                @onclick="() => RequestComplete(a.AppointmentId)">
-                                            Завершить
-                                        </button>
-                                    }
+                                    <a href="/doctor/records/@a.AppointmentId" class="btn btn-sm btn-outline-success">Завершить приём</a>
+                                }
+                                else if (a.AppointmentStatus?.AppointmentStatusName == "Завершена")
+                                {
+                                    <a href="/doctor/records/@a.AppointmentId" class="btn btn-sm btn-outline-primary">Медкарта</a>
+                                }
+                                else if (a.AppointmentStatus?.AppointmentStatusName == "Неявка")
+                                {
+                                    <a href="/doctor/records/@a.AppointmentId" class="btn btn-sm btn-outline-success">Оформить приём</a>
                                 }
                             </td>
                         </tr>
@@ -120,9 +110,6 @@ else
     private List<Appointment>? appointments;
     private string filter = "today";
     private string? errorMessage;
-    private string? successMessage;
-    private int? confirmCompleteId;
-    private bool isBusy;
 
     protected override async Task OnInitializedAsync()
     {
@@ -162,14 +149,17 @@ else
     {
         "today" => appointments.Where(a => a.StartDateTime.Date == DateTime.Today).ToList(),
         "upcoming" => appointments.Where(a => a.StartDateTime > DateTime.Now && a.AppointmentStatus?.AppointmentStatusName == "Создана").ToList(),
+        "noshow" => appointments.Where(a => a.AppointmentStatus?.AppointmentStatusName == "Неявка").ToList(),
         "done" => appointments.Where(a => a.AppointmentStatus?.AppointmentStatusName == "Завершена").ToList(),
         _ => appointments
+
     };
 
     private int CountBy(string f) => appointments == null ? 0 : f switch
     {
         "today" => appointments.Count(a => a.StartDateTime.Date == DateTime.Today),
         "upcoming" => appointments.Count(a => a.StartDateTime > DateTime.Now && a.AppointmentStatus?.AppointmentStatusName == "Создана"),
+        "noshow" => appointments.Count(a => a.AppointmentStatus?.AppointmentStatusName == "Неявка"),
         "done" => appointments.Count(a => a.AppointmentStatus?.AppointmentStatusName == "Завершена"),
         _ => appointments.Count
     };
@@ -177,70 +167,15 @@ else
     private void SetFilter(string f)
     {
         filter = f;
-        confirmCompleteId = null;
     }
 
     private static string BadgeClass(string? status) => status switch
     {
         "Создана" => "bg-primary",
         "Завершена" => "bg-success",
+        "Неявка" => "bg-warning",
         "Отменена" => "bg-secondary",
         _ => "bg-light text-dark"
     };
 
-    private void RequestComplete(int id)
-    {
-        confirmCompleteId = id;
-        successMessage = null;
-        errorMessage = null;
-    }
-
-    private async Task CompleteConfirmed(int id)
-    {
-        isBusy = true;
-        errorMessage = null;
-        successMessage = null;
-
-        try
-        {
-            var appointment = await Db.Appointments
-                .Include(a => a.AppointmentStatus)
-                .FirstOrDefaultAsync(a => a.AppointmentId == id);
-
-            if (appointment == null || appointment.DoctorId != doctorId)
-            {
-                errorMessage = "Запись не найдена.";
-                return;
-            }
-
-            if (appointment.AppointmentStatus?.AppointmentStatusName != "Создана")
-            {
-                errorMessage = "Эту запись уже нельзя завершить.";
-                return;
-            }
-
-            var doneStatus = await Db.AppointmentStatuses
-                .FirstOrDefaultAsync(s => s.AppointmentStatusName == "Завершена");
-            if (doneStatus == null)
-            {
-                errorMessage = "В базе не настроен статус 'Завершена'.";
-                return;
-            }
-
-            appointment.AppointmentStatusId = doneStatus.AppointmentStatusId;
-            await Db.SaveChangesAsync();
-
-            await LoadAppointments();
-            successMessage = "Приём завершён.";
-        }
-        catch (Exception ex)
-        {
-            errorMessage = $"Ошибка: {ex.InnerException?.Message ?? ex.Message}";
-        }
-        finally
-        {
-            confirmCompleteId = null;
-            isBusy = false;
-        }
-    }
 }
