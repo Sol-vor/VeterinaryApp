@@ -48,6 +48,7 @@
                     <span class="bi bi-heart-fill-nav-menu" aria-hidden="true"></span> Мои питомцы
                 </NavLink>
             </div>
+
         </AuthorizeView>
 
         @*Раздел врача *@
@@ -94,18 +95,28 @@
                     <span class="bi bi-calendar-check-nav-menu" aria-hidden="true"></span> Записи клиники
                 </NavLink>
             </div>
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="/admin/clients">
+                    <span class="bi bi-person-fill-nav-menu" aria-hidden="true"></span> Клиенты
+                </NavLink>
+            </div>
         </AuthorizeView>
 
         <div class="nav-divider"></div>
 
+
         @* Аккаунт*@
+        <AuthorizeView Roles="Client,Doctor">
+            <div class="nav-item px-3">
+                <NavLink class="nav-link" href="/my-profile">
+                    <span class="bi bi-person-fill-nav-menu" aria-hidden="true"></span> Личный кабинет
+                </NavLink>
+            </div>
+        </AuthorizeView>
+
         <AuthorizeView>
             <Authorized>
-                <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="/Account/Manage">
-                        <span class="bi bi-person-fill-nav-menu" aria-hidden="true"></span> @context.User.Identity?.Name
-                    </NavLink>
-                </div>
+                
                 <div class="nav-item px-3">
                     <form action="/logout" method="post">
                         <AntiforgeryToken />

@@ -45,7 +45,16 @@ else
                     <td>@spec.SpecializationName</td>
                     <td>
                         <a href="/admin/specializations/edit/@spec.SpecializationId" class="btn btn-sm btn-warning">Редактировать</a>
-                        <button type="button" class="btn btn-sm btn-danger" @onclick="() => DeleteSpecialization(spec.SpecializationId)">Удалить</button>
+                        @if (confirmDeleteId == spec.SpecializationId)
+                        {
+                            <span class="small me-1">Точно удалить?</span>
+                            <button type="button" class="btn btn-sm btn-danger" @onclick="() => ConfirmDelete(spec.SpecializationId)">Да</button>
+                            <button type="button" class="btn btn-sm btn-secondary" @onclick="() => confirmDeleteId = null">Нет</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => confirmDeleteId = spec.SpecializationId">Удалить</button>
+                        }
                     </td>
                 </tr>
             }
@@ -57,9 +66,17 @@ else
     private List<Specialization>? specializationsList;
     private string? errorMessage;
 
+    private int? confirmDeleteId;
+
     protected override async Task OnInitializedAsync()
     {
         specializationsList = await Db.Specializations.ToListAsync();
+    }
+
+ private async Task ConfirmDelete(int id)
+    {
+        confirmDeleteId = null;
+        await DeleteSpecialization(id);
     }
 
     private async Task DeleteSpecialization(int specId)

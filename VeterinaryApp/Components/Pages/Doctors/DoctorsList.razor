@@ -61,8 +61,17 @@ else
                     </div>
                     <AuthorizeView Roles="Admin">
                         <div class="card-footer">
-                            <a href="/admin/doctors/edit/@doctor.DoctorId" class="btn btn-sm btn-warning">Редактировать</a>
-                            <button type="button" class="btn btn-sm btn-danger" @onclick="() => DeleteDoctor(doctor.DoctorId)">Удалить</button>
+							<a href="/admin/doctors/edit/@doctor.DoctorId" class="btn btn-sm btn-warning">Редактировать</a>
+                            @if (confirmDeleteId == doctor.DoctorId)
+                            {
+                                <span class="small me-1">Точно удалить?</span>
+                                <button type="button" class="btn btn-sm btn-danger" @onclick="() => ConfirmDelete(doctor.DoctorId)">Да</button>
+                                <button type="button" class="btn btn-sm btn-secondary" @onclick="() => confirmDeleteId = null">Нет</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => confirmDeleteId = doctor.DoctorId">Удалить</button>
+                            }
                         </div>
                     </AuthorizeView>
                 </div>
@@ -75,10 +84,18 @@ else
     private List<Doctor>? doctorsList;
     private string? errorMessage;
 
+    private int? confirmDeleteId;
+
     protected override async Task OnInitializedAsync()
     {
         await LoadDoctors();
     }
+
+private async Task ConfirmDelete(int id)
+{
+    confirmDeleteId = null;
+        await DeleteDoctor(id);
+}
 
     private async Task LoadDoctors()
     {

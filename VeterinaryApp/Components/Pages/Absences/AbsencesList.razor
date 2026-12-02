@@ -50,8 +50,17 @@ else
                     <td>@absence.StartDate.ToString("dd.MM.yyyy")</td>
                     <td>@absence.EndDate.ToString("dd.MM.yyyy")</td>
                     <td>
-                        <a href="/admin/absences/edit/@absence.DoctorAbsenceId" class="btn btn-sm btn-warning">Редактировать</a>
-                        <button type="button" class="btn btn-sm btn-danger" @onclick="() => DeleteAbsence(absence.DoctorAbsenceId)">Удалить</button>
+						<a href="/admin/absences/edit/@absence.DoctorAbsenceId" class="btn btn-sm btn-warning">Редактировать</a>
+                        @if (confirmDeleteId == absence.DoctorAbsenceId)
+                        {
+                            <span class="small me-1">Точно удалить?</span>
+                            <button type="button" class="btn btn-sm btn-danger" @onclick="() => ConfirmDelete(absence.DoctorAbsenceId)">Да</button>
+                            <button type="button" class="btn btn-sm btn-secondary" @onclick="() => confirmDeleteId = null">Нет</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => confirmDeleteId = absence.DoctorAbsenceId">Удалить</button>
+                        }
                     </td>
                 </tr>
             }
@@ -63,10 +72,18 @@ else
     private List<DoctorAbsence>? absencesList;
     private string? errorMessage;
 
+    private int? confirmDeleteId;
+
     protected override async Task OnInitializedAsync()
     {
         await LoadAbsences();
     }
+
+private async Task ConfirmDelete(int id)
+{
+    confirmDeleteId = null;
+        await DeleteAbsence(id);   
+}
 
     private async Task LoadAbsences()
     {

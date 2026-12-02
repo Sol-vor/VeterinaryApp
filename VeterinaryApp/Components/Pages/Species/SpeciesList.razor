@@ -45,7 +45,16 @@ else
                     <td>@species.SpeciesName</td>
                     <td>
                         <a href="/admin/species/edit/@species.SpeciesId" class="btn btn-sm btn-warning">Редактировать</a>
-                        <button type="button" class="btn btn-sm btn-danger" @onclick="() => DeleteSpecies(species.SpeciesId)">Удалить</button>
+                        @if (confirmDeleteId == species.SpeciesId)
+                        {
+                            <span class="small me-1">Точно удалить?</span>
+                            <button type="button" class="btn btn-sm btn-danger" @onclick="() => ConfirmDelete(species.SpeciesId)">Да</button>
+                            <button type="button" class="btn btn-sm btn-secondary" @onclick="() => confirmDeleteId = null">Нет</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => confirmDeleteId = species.SpeciesId">Удалить</button>
+                        }
                     </td>
                 </tr>
             }
@@ -57,12 +66,20 @@ else
     private List<Species>? speciesList;
     private string? errorMessage;
 
+    private int? confirmDeleteId;
+
     // OnInitializedAsync вызывается один раз при первом загрузке страницы
     protected override async Task OnInitializedAsync()
     {
         // Загружаем все виды из базы данных
         speciesList = await Db.Species.ToListAsync();
     }
+
+private async Task ConfirmDelete(int id)
+{
+    confirmDeleteId = null;
+        await DeleteSpecies(id);
+}
 
     private async Task DeleteSpecies(int speciesId)
     {

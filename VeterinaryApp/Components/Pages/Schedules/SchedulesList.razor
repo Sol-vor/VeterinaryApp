@@ -51,7 +51,16 @@ else
                     <td>@schedule.EndTime.ToString("HH:mm")</td>
                     <td>
                         <a href="/admin/schedules/edit/@schedule.ScheduleId" class="btn btn-sm btn-warning">Редактировать</a>
-                        <button type="button" class="btn btn-sm btn-danger" @onclick="() => DeleteSchedule(schedule.ScheduleId)">Удалить</button>
+                        @if (confirmDeleteId == schedule.ScheduleId)
+                        {
+                            <span class="small me-1">Точно удалить?</span>
+                            <button type="button" class="btn btn-sm btn-danger" @onclick="() => ConfirmDelete(schedule.ScheduleId)">Да</button>
+                            <button type="button" class="btn btn-sm btn-secondary" @onclick="() => confirmDeleteId = null">Нет</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => confirmDeleteId = schedule.ScheduleId">Удалить</button>
+                        }
                     </td>
                 </tr>
             }
@@ -63,11 +72,18 @@ else
     private List<Schedule>? schedulesList;
     private string? errorMessage;
 
+    private int? confirmDeleteId;
+
     protected override async Task OnInitializedAsync()
     {
         await LoadSchedules();
     }
 
+    private async Task ConfirmDelete(int id)
+    {
+        confirmDeleteId = null;
+        await DeleteSchedule(id);
+    }
     private async Task LoadSchedules()
     {
         schedulesList = await Db.Schedules

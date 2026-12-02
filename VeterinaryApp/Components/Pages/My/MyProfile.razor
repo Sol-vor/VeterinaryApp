@@ -1,0 +1,316 @@
+﻿@page "/my-profile"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.EntityFrameworkCore
+@using VeterinaryApp.Data
+@using VeterinaryApp.Data.Helpers
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthStateProvider
+@inject UserManager<ApplicationUser> UserManager
+@inject SignInManager<ApplicationUser> SignInManager
+
+@attribute [Authorize(Roles = "Client,Doctor")]
+
+<PageTitle>Личный кабинет</PageTitle>
+
+<h1>Личный кабинет</h1>
+
+@if (successMessage != null)
+{
+    <div class="alert alert-success">@successMessage</div>
+}
+@if (errorMessage != null)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+@if (user == null)
+{
+    @if (errorMessage == null)
+    {
+        <p><em>Загрузка...</em></p>
+    }
+}
+else
+{
+    <div class="row">
+        <div class="col-md-6">
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h5 class="card-title">Данные профиля</h5>
+                    <EditForm Model="Input" method="post" OnValidSubmit="SaveProfile" FormName="profile-edit">
+                        <DataAnnotationsValidator />
+                        <div class="form-group mb-3">
+                            <label class="form-label">ФИО</label>
+                            <InputText @bind-Value="Input.FullName" class="form-control" />
+                            <ValidationMessage For="() => Input.FullName" class="text-danger" />
+                        </div>
+                        <button type="submit" class="btn btn-primary" disabled="@isSaving">
+                            @(isSaving ? "Сохраняем..." : "Сохранить")
+                        </button>
+                    </EditForm>
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h5 class="card-title">Учётная запись</h5>
+                    <p class="mb-1"><strong>Телефон (логин):</strong> @user.PhoneNumber</p>
+                    <p class="mb-0"><strong>Роль:</strong> @string.Join(", ", roles)</p>
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h5 class="card-title">Смена пароля</h5>
+                    <EditForm Model="PasswordInput" method="post" OnValidSubmit="ChangePassword" FormName="password-edit">
+                        <DataAnnotationsValidator />
+
+                        <div class="form-group mb-3">
+                            <label class="form-label">Текущий пароль</label>
+                            <InputText @bind-Value="PasswordInput.OldPassword" type="password" class="form-control" />
+                            <ValidationMessage For="() => PasswordInput.OldPassword" class="text-danger" />
+                        </div>
+
+                        <div class="form-group mb-3">
+                            <label class="form-label">Новый пароль</label>
+                            <InputText @bind-Value="PasswordInput.NewPassword" type="password" class="form-control" />
+                            <ValidationMessage For="() => PasswordInput.NewPassword" class="text-danger" />
+                            <small class="form-text text-muted">Минимум 6 символов, хотя бы одна цифра.</small>
+                        </div>
+
+                        <div class="form-group mb-3">
+                            <label class="form-label">Повторите новый пароль</label>
+                            <InputText @bind-Value="PasswordInput.ConfirmPassword" type="password" class="form-control" />
+                            <ValidationMessage For="() => PasswordInput.ConfirmPassword" class="text-danger" />
+                        </div>
+
+                        <button type="submit" class="btn btn-warning" disabled="@isChangingPassword">
+                            @(isChangingPassword ? "Меняем..." : "Сменить пароль")
+                        </button>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+
+       <div class="col-md-6">
+            @if (client != null)
+            {
+                <div class="card mb-3">
+                    <div class="card-body">
+                        <h5 class="card-title">Моя статистика</h5>
+                        <div class="row text-center">
+                            <div class="col-4 mb-2">
+                                <div class="border rounded p-2">
+                                    <div class="fs-4 fw-bold">@Total</div>
+                                    <div class="small text-muted">всего</div>
+                                </div>
+                            </div>
+                            <div class="col-4 mb-2">
+                                <div class="border rounded p-2">
+                                    <div class="fs-4 fw-bold">@Upcoming</div>
+                                    <div class="small text-muted">предстоит</div>
+                                </div>
+                            </div>
+                            <div class="col-4 mb-2">
+                                <div class="border rounded p-2">
+                                    <div class="fs-4 fw-bold">@Done</div>
+                                    <div class="small text-muted">завершено</div>
+                                </div>
+                            </div>
+                            <div class="col-6 mb-2">
+                                <div class="border rounded p-2">
+                                    <div class="fs-4 fw-bold">@Cancelled</div>
+                                    <div class="small text-muted">отменено</div>
+                                </div>
+                            </div>
+                            <div class="col-6 mb-2">
+                                <div class="border rounded p-2">
+                                    <div class="fs-4 fw-bold">@NoShow</div>
+                                    <div class="small text-muted">неявки</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h5 class="card-title">Мои питомцы (@client.Pets.Count)</h5>
+                    @if (client.Pets.Count == 0)
+                    {
+                        <p class="text-muted">Питомцев пока нет.</p>
+                    }
+                    else
+                    {
+                        <ul class="list-unstyled mb-2">
+                            @foreach (var pet in client.Pets)
+                            {
+                                <li class="mb-1">
+                                    <strong>@pet.PetName</strong>
+                                    <span class="text-muted">(@pet.Species?.SpeciesName, @GenderHelper.GetName(pet.Gender))</span>
+                                </li>
+                            }
+                        </ul>
+                    }
+                    <a href="/my-pets" class="btn btn-sm btn-outline-primary">Управление питомцами</a>
+                </div>
+            </div>
+            }
+            else
+            {
+                <div class="card mb-3">
+                    <div class="card-body">
+                        <h5 class="card-title">Рабочие разделы</h5>
+                        @if (roles.Contains("Doctor"))
+                        {
+                            <p><a href="/doctor/appointments" class="btn btn-sm btn-outline-primary">Мои приёмы</a></p>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromForm(FormName = "profile-edit")]
+    private InputModel Input { get; set; } = new();
+
+    [SupplyParameterFromForm(FormName = "password-edit")]
+    private PasswordModel PasswordInput { get; set; } = new();
+
+    private ApplicationUser? user;
+    private Client? client;
+    private List<Appointment> appointments = new();
+    private IList<string> roles = new List<string>();
+    private string? errorMessage;
+    private string? successMessage;
+    private bool isSaving;
+    private bool isChangingPassword;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var auth = await AuthStateProvider.GetAuthenticationStateAsync();
+        var userId = auth.User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+        if (string.IsNullOrEmpty(userId))
+        {
+            errorMessage = "Пользователь не авторизован.";
+            return;
+        }
+
+        user = await UserManager.FindByIdAsync(userId);
+        if (user == null)
+        {
+            errorMessage = "Пользователь не найден.";
+            return;
+        }
+
+        roles = await UserManager.GetRolesAsync(user);
+
+        client = await Db.Clients
+            .Include(c => c.Pets).ThenInclude(p => p.Species)
+            .FirstOrDefaultAsync(c => c.UserId == userId);
+
+        if (client != null)
+        {
+        Input.FullName = client.FullName;
+
+        appointments = await Db.Appointments
+            .Include(a => a.AppointmentStatus)
+            .Where(a => a.Pet.ClientId == client.ClientId)
+            .ToListAsync();
+        }
+    }
+
+    private int Total => appointments.Count;
+    private int Upcoming => appointments.Count(a => a.AppointmentStatus?.AppointmentStatusName == "Создана" && a.StartDateTime > DateTime.Now);
+    private int Done => appointments.Count(a => a.AppointmentStatus?.AppointmentStatusName == "Завершена");
+    private int Cancelled => appointments.Count(a => a.AppointmentStatus?.AppointmentStatusName == "Отменена");
+    private int NoShow => appointments.Count(a => a.AppointmentStatus?.AppointmentStatusName == "Неявка");
+
+    private async Task SaveProfile()
+    {
+        if (client == null) return;
+
+        isSaving = true;
+        errorMessage = null;
+        successMessage = null;
+
+        try
+        {
+            client.FullName = Input.FullName.Trim();
+            await Db.SaveChangesAsync();
+            successMessage = "Профиль сохранён.";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Ошибка: {ex.InnerException?.Message ?? ex.Message}";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task ChangePassword()
+    {
+        if (user == null) return;
+
+        isChangingPassword = true;
+        errorMessage = null;
+        successMessage = null;
+
+        try
+        {
+            var result = await UserManager.ChangePasswordAsync(
+                user, PasswordInput.OldPassword, PasswordInput.NewPassword);
+
+            if (result.Succeeded)
+            {
+                // обновляем cookie, чтобы не выйти из аккаунта
+                await SignInManager.RefreshSignInAsync(user);
+                PasswordInput = new PasswordModel();
+                successMessage = "Пароль успешно изменён.";
+            }
+            else
+            {
+                errorMessage = string.Join("; ", result.Errors.Select(e => e.Description));
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Ошибка: {ex.InnerException?.Message ?? ex.Message}";
+        }
+        finally
+        {
+            isChangingPassword = false;
+        }
+    }
+
+    private sealed class InputModel
+    {
+        [Required(ErrorMessage = "Укажите ФИО.")]
+        [StringLength(150, ErrorMessage = "ФИО не должно быть длиннее 150 символов.")]
+        public string FullName { get; set; } = "";
+    }
+
+    private sealed class PasswordModel
+    {
+        [Required(ErrorMessage = "Введите текущий пароль.")]
+        public string OldPassword { get; set; } = "";
+
+        [Required(ErrorMessage = "Введите новый пароль.")]
+        [StringLength(100, MinimumLength = 6, ErrorMessage = "Пароль должен быть не короче 6 символов.")]
+        public string NewPassword { get; set; } = "";
+
+        [Required(ErrorMessage = "Повторите новый пароль.")]
+        [Compare(nameof(NewPassword), ErrorMessage = "Пароли не совпадают.")]
+        public string ConfirmPassword { get; set; } = "";
+    }
+}

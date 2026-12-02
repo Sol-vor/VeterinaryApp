@@ -52,8 +52,17 @@ else
                     <td>
                         <AuthorizeView Roles="Admin">
                         <a href="/admin/services/edit/@service.ServiceId" class="btn btn-sm btn-warning">Редактировать</a>
-                        <button type="button" class="btn btn-sm btn-danger" @onclick="() => DeleteService(service.ServiceId)">Удалить</button>
-                    </AuthorizeView>
+                            @if (confirmDeleteId == service.ServiceId)
+                            {
+                                <span class="small me-1">Точно удалить?</span>
+                                <button type="button" class="btn btn-sm btn-danger" @onclick="() => ConfirmDelete(service.ServiceId)">Да</button>
+                                <button type="button" class="btn btn-sm btn-secondary" @onclick="() => confirmDeleteId = null">Нет</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => confirmDeleteId = service.ServiceId">Удалить</button>
+                            }
+                        </AuthorizeView>
                     </td>
                 </tr>
             }
@@ -64,10 +73,18 @@ else
     private List<Service>? servicesList;
     private string? errorMessage;
 
+    private int? confirmDeleteId;
+
     protected override async Task OnInitializedAsync()
     {
         servicesList = await Db.Services.ToListAsync();
     }
+
+private async Task ConfirmDelete(int id)
+{
+    confirmDeleteId = null;
+    await DeleteService(id);   
+}
 
     private async Task DeleteService(int serviceId)
     {

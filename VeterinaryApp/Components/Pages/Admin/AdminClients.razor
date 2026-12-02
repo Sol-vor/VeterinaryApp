@@ -1,0 +1,161 @@
+﻿@page "/admin/clients"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.EntityFrameworkCore
+@using VeterinaryApp.Data
+@inject ApplicationDbContext Db
+@inject UserManager<ApplicationUser> UserManager
+
+@attribute [Authorize(Roles = "Admin")]
+
+<PageTitle>Клиенты</PageTitle>
+
+<h1>Клиенты</h1>
+
+@if (successMessage != null)
+{
+    <div class="alert alert-success">@successMessage</div>
+}
+@if (errorMessage != null)
+{
+    <div class="alert alert-danger">@errorMessage</div>
+}
+
+@if (rows == null)
+{
+    <p><em>Загрузка...</em></p>
+}
+else if (rows.Count == 0)
+{
+    <p class="text-muted">Клиентов пока нет.</p>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-striped align-middle">
+            <thead>
+                <tr>
+                    <th>ФИО</th>
+                    <th>Телефон (логин)</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in rows)
+                {
+                    <tr>
+                        <td>@row.FullName</td>
+                        <td>@row.Phone</td>
+                        <td class="text-end">
+                            @if (resetUserId == row.UserId)
+                            {
+                                <input type="password" class="form-control form-control-sm d-inline-block w-auto me-2"
+                                       placeholder="Новый пароль" @bind="newPassword" />
+                                <button type="button" class="btn btn-sm btn-warning" disabled="@isBusy"
+                                        @onclick="ConfirmReset">
+                                    Сбросить
+                                </button>
+                                <button type="button" class="btn btn-sm btn-secondary ms-1" disabled="@isBusy"
+                                        @onclick="() => resetUserId = null">
+                                    Отмена
+                                </button>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-warning"
+                                        @onclick="() => StartReset(row.UserId)">
+                                    Сбросить пароль
+                                </button>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<ClientRow>? rows;
+    private string? resetUserId;
+    private string newPassword = "";
+    private string? errorMessage;
+    private string? successMessage;
+    private bool isBusy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        rows = await (
+            from c in Db.Clients
+            join u in Db.Users on c.UserId equals u.Id
+            orderby c.FullName
+            select new ClientRow
+            {
+                UserId = c.UserId,
+                FullName = c.FullName,
+                Phone = u.PhoneNumber ?? "—"
+            }
+        ).ToListAsync();
+    }
+
+    private void StartReset(string userId)
+    {
+        resetUserId = userId;
+        newPassword = "";
+        errorMessage = null;
+        successMessage = null;
+    }
+
+    private async Task ConfirmReset()
+    {
+        if (string.IsNullOrWhiteSpace(newPassword))
+        {
+            errorMessage = "Введите новый пароль.";
+            return;
+        }
+
+        isBusy = true;
+        errorMessage = null;
+        successMessage = null;
+
+        try
+        {
+            var user = await UserManager.FindByIdAsync(resetUserId!);
+            if (user == null)
+            {
+                errorMessage = "Учётная запись не найдена.";
+                return;
+            }
+
+            var token = await UserManager.GeneratePasswordResetTokenAsync(user);
+            var result = await UserManager.ResetPasswordAsync(user, token, newPassword);
+
+            if (result.Succeeded)
+            {
+                successMessage = "Пароль клиента сброшен. Сообщите ему новый пароль по телефону.";
+                resetUserId = null;
+                newPassword = "";
+            }
+            else
+            {
+                errorMessage = string.Join("; ", result.Errors.Select(e => e.Description));
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"Ошибка: {ex.InnerException?.Message ?? ex.Message}";
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private sealed class ClientRow
+    {
+        public string UserId { get; set; } = "";
+        public string FullName { get; set; } = "";
+        public string Phone { get; set; } = "";
+    }
+}

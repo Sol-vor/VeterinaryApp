@@ -54,7 +54,16 @@ else
                     <td>@(pet.BirthDate?.ToString("dd.MM.yyyy") ?? "—")</td>
                     <td>
                         <a href="/my-pets/edit/@pet.PetId" class="btn btn-sm btn-warning">Редактировать</a>
-                        <button type="button" class="btn btn-sm btn-danger" @onclick="() => DeletePet(pet.PetId)">Удалить</button>
+                        @if (confirmDeleteId == pet.PetId)
+                        {
+                            <span class="small me-1">Точно удалить?</span>
+                            <button type="button" class="btn btn-sm btn-danger" @onclick="() => ConfirmDelete(pet.PetId)">Да</button>
+                            <button type="button" class="btn btn-sm btn-secondary" @onclick="() => confirmDeleteId = null">Нет</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => confirmDeleteId = pet.PetId">Удалить</button>
+                        }
                     </td>
                 </tr>
             }
@@ -65,6 +74,8 @@ else
 @code {
     private List<Pet>? myPets;
     private string? errorMessage;
+
+    private int? confirmDeleteId;
 
     protected override async Task OnInitializedAsync()
     {
@@ -91,6 +102,12 @@ else
 
         // Загружаем питомцев этого клиента
         await LoadPets(client.ClientId);
+    }
+
+private async Task ConfirmDelete(int id)
+    {
+        confirmDeleteId = null;
+        await DeletePet(id);   
     }
 
     private async Task LoadPets(int clientId)
