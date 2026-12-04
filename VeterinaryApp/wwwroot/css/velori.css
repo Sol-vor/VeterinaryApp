@@ -1,0 +1,807 @@
+﻿/*Палитра и шрифты макета */
+:root {
+    --cream: #fff5e0;
+    --olive: #36372f;
+    --green: #aebf78;
+    --red: #d95a4b;
+    --red-dark: #c04a3c;
+    --radius: 10px;
+    --serif: "DejaVu Serif Condensed", "PT Serif", Georgia, "Times New Roman", serif;
+}
+
+@font-face {
+    font-family: "DejaVu Serif Condensed";
+    src: url("/fonts/DejaVuSerifCondensed.ttf") format("truetype");
+    font-weight: 400;
+    font-style: normal;
+}
+
+@font-face {
+    font-family: "DejaVu Serif Condensed";
+    src: url("/fonts/DejaVuSerifCondensed-Bold.ttf") format("truetype");
+    font-weight: 700;
+    font-style: normal;
+}
+
+@font-face {
+    font-family: "DejaVu Serif Condensed";
+    src: url("/fonts/DejaVuSerifCondensed-Italic.ttf") format("truetype");
+    font-weight: 400;
+    font-style: italic;
+}
+
+@font-face {
+    font-family: "DejaVu Serif Condensed";
+    src: url("/fonts/DejaVuSerifCondensed-BoldItalic.ttf") format("truetype");
+    font-weight: 700;
+    font-style: italic;
+}
+
+/* Страница */
+.page-bg {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    position: relative;
+    min-height: 100vh;
+    padding: 31px 63px 60px;
+    font-family: var(--serif);
+    color: var(--olive);
+    /* background: url("/img/2.png") center / cover no-repeat fixed; */
+}
+
+.bg-image {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    z-index: 0;
+}
+
+.page-bg > *:not(.bg-image) {
+    position: relative;
+    z-index: 1;
+}
+
+/* Логотип */
+.logo-img {
+    height: 81px;
+    width: auto;
+    display: block;
+}
+
+/* Кнопка личного кабинета */
+.profile-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 72px;
+    height: 72px;
+    background: var(--cream);
+    border: none;
+    border-radius: var(--radius);
+    cursor: pointer;
+    transition: background .15s ease;
+}
+
+ .profile-button:hover, .profile-button.active
+
+{
+    background: var(--olive);
+}
+
+   
+.profile-button:hover .profile-img, /*----------*/
+.profile-button.active .profile-img {
+    filter: invert(1);
+}
+
+.profile-img {
+    width: 44px;
+    height: 44px;
+    object-fit: contain;
+}
+
+ /*первый шаг*/
+
+/*Карточка записи*/
+.booking-card {
+    position: relative;
+    max-width: 924px;
+    margin: 40px auto 0;
+    background: var(--olive);
+    border-radius: 15px;
+    padding: 40px 82px 48px;
+    color: var(--cream);
+    box-shadow: 0 20px 50px rgba(0,0,0,.35);
+}
+
+.step-label {
+    color: var(--green);
+    font-weight: 700;
+    font-size: 20px;
+    margin: 0 0 6px;
+}
+
+.booking-title {
+    font-size: clamp(28px, 3vw, 40px);
+    font-weight: 700;
+}
+
+.booking-subtitle {
+    font-style: italic;
+    font-size: 20px;
+    margin: 28px 0 12px;
+}
+
+/* Лапки шагов: пройдено зелёная, текущая красная, будущая белая */
+.paws {
+    position: absolute;
+    top: 18px;
+    right: 60px;
+    display: flex;
+    gap: 26px;
+    align-items: flex-start;
+}
+
+    .paws img {
+        width: 44px;
+        height: 44px;
+        object-fit: contain;
+        transition: transform .2s ease;
+    }
+
+        .paws img:nth-child(2) {
+            transform: translateY(26px);
+        }
+
+        .paws img:nth-child(3) {
+            transform: translateY(4px);
+        }
+
+
+/*Чипы категорий */
+.chips {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 24px;
+}
+
+.chip {
+    border: 2px solid var(--green);
+    background: transparent;
+    color: var(--green);
+    border-radius: var(--radius);
+    padding: 14px 22px;
+    font-family: var(--serif);
+    font-style: italic;
+    font-weight: 700;
+    font-size: 20px;
+    cursor: pointer;
+    transition: background .15s ease, color .15s ease;
+}
+
+    .chip:hover {
+        background: rgba(174,191,120,.15);
+    }
+
+    .chip.is-active {
+        background: var(--green);
+        color: var(--olive);
+    }
+
+/* Выпадающий список питомцев */
+.pet-select {
+    position: relative;
+}
+
+.pet-select .pet-toggle {
+    width: 100%;
+    border: none;
+    text-align: left;
+    cursor: pointer;
+}
+
+.pet-menu {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 8px);
+    background: var(--cream);
+    border-radius: var(--radius);
+    padding: 8px;
+    z-index: 5;
+    gap: 4px;
+}
+
+/* Варианты питомцев в раскрытом списке */
+.pet-select .pet-option {
+    padding: 1px 18px;
+    width: 100%;
+    border: none;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+}
+
+    .pet-option:hover {
+        background: rgba(174,191,120,.2);
+    }
+
+    .pet-option.is-selected {
+        background: rgba(174,191,120,.25);
+    }
+
+/* Список услуг с скроллом */
+.services {
+    display: grid;
+    gap: 16px;
+    max-height: 300px;
+    overflow-y: auto;
+    padding-right: 14px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--green) var(--cream);
+}
+
+    .services::-webkit-scrollbar {
+        width: 7px;
+    }
+
+    .services::-webkit-scrollbar-track {
+        background: var(--cream);
+        border-radius: 5px;
+    }
+
+    .services::-webkit-scrollbar-thumb {
+        background: var(--green);
+        border-radius: 5px;
+    }
+
+        .services::-webkit-scrollbar-thumb:hover {
+            background: var(--red);
+        }
+
+.service {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+    align-items: center;
+    gap: 20px;
+    background: var(--cream);
+    border-radius: var(--radius);
+    padding: 16px 24px;
+    color: var(--olive);
+}
+
+.service-name {
+    font-size: 26px;
+}
+
+.service-time {
+    font-style: italic;
+    font-size: 18px;
+    opacity: .8;
+}
+
+.service-price {
+    font-weight: 700;
+    font-size: 24px;
+    white-space: nowrap;
+}
+
+.check {
+    width: 48px;
+    height: 48px;
+    background: var(--red);
+    border: none;
+    border-radius: var(--radius);
+    padding: 3px;
+    cursor: pointer;
+}
+
+    .check span {
+        display: block;
+        width: 100%;
+        height: 100%;
+        border-radius: 7px;
+        border: 2px solid var(--red);
+        background: var(--cream);
+        transition: background .15s ease, border-color .15s ease;
+    }
+
+    .check.is-selected span {
+        background: var(--red);
+        border-color: var(--cream);
+    }
+
+
+
+/*Причина визита */
+.reason-title {
+    font-size: 28px;
+    font-weight: 700;
+    margin: 28px 0 12px;
+}
+
+.reason {
+    width: 100%;
+    min-height: 162px;
+    background: var(--cream);
+    border: none;
+    border-radius: var(--radius);
+    padding: 26px 28px;
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: 22px;
+    color: var(--olive);
+    resize: vertical;
+}
+
+    .reason::placeholder {
+        color: var(--olive);
+        opacity: .7;
+    }
+
+/*  Шаг 2 */
+
+/* Предупреждение (errorMessage) */
+.alert {
+    border-radius: var(--radius);
+    padding: 14px 20px;
+    font-weight: 700;
+    margin: 0 0 16px;
+}
+
+.alert-danger {
+    background: var(--red);
+    color: var(--cream);
+}
+
+/* Строка «Выберите дату» + месяц справа */
+.dates-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 16px;
+}
+
+.month-label {
+    color: var(--green);
+    font-size: 18px;
+    white-space: nowrap;
+}
+
+/* Лента недели */
+.dates {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    margin: 0 0 8px;
+    scrollbar-width: thin;
+}
+
+.date-btn {
+    flex: 1 1 0; /* растягиваться равномерно */
+    min-width: 64px; /* но не уже этого */
+    width: auto; /* убираем фиксированную ширину */
+    padding: 10px 4px 9px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    background: transparent;
+    border: 2px solid rgba(174,191,120,.55);
+    border-radius: var(--radius);
+    color: var(--cream);
+    font-family: var(--serif);
+    cursor: pointer;
+    transition: background .15s ease, color .15s ease, border-color .15s ease;
+}
+
+.date-dow {
+    font-size: 15px;
+}
+
+.date-num {
+    font-size: 22px;
+    font-weight: 700;
+}
+
+.date-mon {
+    font-size: 12px;
+    text-transform: capitalize;
+}
+
+.date-btn:hover:not(.is-active):not(:disabled) {
+    border-color: var(--green);
+}
+
+.date-btn.is-active {
+    background: var(--green);
+    border-color: var(--green);
+    color: var(--olive);
+}
+
+.date-btn:disabled {
+    opacity: .4;
+    cursor: default;
+}
+
+.date-cal {
+    justify-content: center;
+    color: var(--green);
+}
+
+    .date-cal svg {
+        width: 34px;
+        height: 34px;
+    }
+
+/* Поле даты, которое открывает кнопка-календарь */
+.cal-field {
+    display: block;
+    border: none;
+    border-radius: var(--radius);
+    background: var(--cream);
+    color: var(--olive);
+    padding: 12px 16px;
+    font-family: var(--serif);
+    font-size: 18px;
+    margin: 0 0 16px;
+}
+
+/* Список врачей */
+.services--docs {
+    max-height: 430px;
+}
+
+.docs-empty {
+    color: var(--cream);
+    font-style: italic;
+    font-size: 18px;
+}
+
+/* Карточка врача */
+.doc-card {
+    background: var(--cream);
+    color: var(--olive);
+    border-radius: var(--radius);
+    padding: 18px 22px 20px;
+}
+
+.doc-top {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+}
+
+.doc-avatar {
+    flex: 0 0 auto;
+    width: 64px;
+    height: 64px;
+    border-radius: var(--radius);
+    background: var(--red);
+}
+
+.doc-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.doc-name {
+    font-size: 26px;
+    font-weight: 700;
+    margin-bottom: 2px;
+}
+
+.doc-role {
+    font-size: 17px;
+    margin-bottom: 2px;
+}
+
+.doc-profile {
+    display: inline-block;
+    font-size: 15px;
+    color: var(--green);
+    text-decoration: none;
+}
+
+    .doc-profile:hover {
+        text-decoration: underline;
+    }
+
+.doc-divider {
+    border: none;
+    border-top: 1px solid rgba(54,55,47,.35);
+    margin: 14px 0 10px;
+}
+
+.slots-label {
+    font-size: 14px;
+    margin: 0 0 8px;
+}
+
+.slots-empty {
+    font-style: italic;
+    font-size: 16px;
+    opacity: .7;
+}
+
+/* Слоты времени */
+.slots {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.slot {
+    padding: 8px 14px;
+    border: 2px solid var(--olive);
+    border-radius: var(--radius);
+    background: var(--cream);
+    color: var(--olive);
+    font-family: var(--serif);
+    font-weight: 700;
+    font-size: 18px;
+    cursor: pointer;
+    transition: background .15s ease;
+}
+
+    .slot:hover:not(.is-active) {
+        background: rgba(174,191,120,.25);
+    }
+
+    .slot.is-active {
+        background: var(--green);
+        border-color: var(--green);
+    }
+  
+/* Кнопки */
+.actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 16px;
+    margin-top: 32px;
+}
+
+.continue-btn {
+    background: var(--red);
+    color: var(--cream);
+    border: none;
+    border-radius: var(--radius);
+    padding: 22px 64px;
+    font-family: var(--serif);
+    font-weight: 700;
+    font-size: clamp(22px, 2.4vw, 34px);
+    cursor: pointer;
+    transition: background .15s ease, transform .15s ease;
+}
+
+    .continue-btn:hover {
+        background: var(--red-dark);
+        transform: translateY(-2px);
+    }
+
+.back-btn {
+    background: transparent;
+    color: var(--cream);
+    border: 2px solid var(--cream);
+    border-radius: var(--radius);
+    padding: 22px 64px;
+    font-family: var(--serif);
+    font-weight: 700;
+    font-size: clamp(22px, 2.4vw, 34px);
+    cursor: pointer;
+}
+
+    .back-btn:hover {
+        background: rgba(255,245,224,.12);
+    }
+
+
+    /*Фокус для доступности */
+    .chip:focus-visible, .check:focus-visible, .slot:focus-visible,
+    .continue-btn:focus-visible, .back-btn:focus-visible,
+    .field:focus-visible, .profile-button:focus-visible {
+        outline: 3px solid var(--green);
+        outline-offset: 2px;
+    }
+
+/* Верхняя навигация справа */
+.topbar {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 27px;
+    flex-wrap: wrap;
+    padding: 27px 63px 0;
+}
+
+/* Кнопки навигации */
+.topbar-link {
+    display: inline-flex;
+    align-items: center;
+    height: 72px;
+    padding: 0 34px;
+    background: var(--cream);
+    color: var(--olive);
+    border-radius: var(--radius);
+    font-family: var(--serif);
+    font-weight: 700;
+    font-size: clamp(20px, 2vw, 32px);
+    text-decoration: none;
+    transition: background .15s ease, color .15s ease;
+}
+
+    .topbar-link:hover {
+        background: var(--olive);
+        color: var(--cream);
+    }
+
+    .topbar-link.active {
+        background: var(--olive);
+        color: var(--cream);
+    }
+
+.topbar .profile-button {
+    width: 72px;
+    height: 72px;
+    flex: 0 0 auto;
+}
+
+/* Ссылки разделов внутри личного кабинета */
+.cabinet-links {
+    display: grid;
+    gap: 8px;
+}
+
+    .cabinet-links a {
+        background: var(--cream);
+        color: var(--olive);
+        border-radius: var(--radius);
+        padding: 12px 16px;
+        font-weight: 700;
+        text-decoration: none;
+        transition: background .15s ease;
+    }
+
+        .cabinet-links a:hover {
+            background: var(--green);
+            color: var(--olive);
+        }
+
+.cabinet-logout {
+    margin-top: 12px;
+    background: transparent;
+    border: 2px solid var(--red);
+    color: var(--red);
+    border-radius: var(--radius);
+    padding: 10px 16px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+    .cabinet-logout:hover {
+        background: var(--red);
+        color: var(--cream);
+    }
+
+/* Кнопка-календарь*/
+.date-cal {
+    position: relative;
+    justify-content: center;
+    color: var(--green);
+    cursor: pointer;
+}
+
+    .date-cal svg {
+        width: 34px;
+        height: 34px;
+        pointer-events: none; /* клики проходят сквозь иконку на input */
+    }
+
+/* Прозрачный input даты на всю кнопку */
+.cal-input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: transparent;
+    opacity: 0;
+    cursor: pointer;
+}
+
+    /* Chromium (Chrome, Edge, Opera, Яндекс)т */
+    .cal-input::-webkit-calendar-picker-indicator {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        opacity: 0;
+        cursor: pointer;
+    }
+
+/* Firefox и Safari */
+@supports not selector(::-webkit-calendar-picker-indicator) {
+    .date-cal svg {
+        display: none;
+    }
+
+    .cal-input {
+        position: static;
+        opacity: 1;
+        width: 100%;
+        height: 100%;
+        background: var(--cream);
+        color: var(--olive);
+        border-radius: var(--radius);
+        font-family: var(--serif);
+        font-size: 16px;
+        padding: 0 8px;
+    }
+}
+
+/* Адаптив */
+@media (max-width: 1100px) {
+    .page-bg {
+        padding: 20px;
+    }
+
+    .booking-card {
+        padding: 28px 28px 36px;
+    }
+
+    .paws {
+        right: 24px;
+    }
+
+    .service {
+        grid-template-columns: 1fr auto;
+    }
+
+    .service-price {
+        grid-column: 1;
+    }
+}
+
+/* Узкие экраны: навигация переносится и уменьшается */
+@media (max-width: 700px) {
+    .topbar {
+        padding: 16px 20px 0;
+        gap: 12px;
+    }
+
+    .topbar-link {
+        height: 52px;
+        padding: 0 18px;
+        font-size: 18px;
+    }
+
+    .topbar .profile-button {
+        width: 52px;
+        height: 52px;
+    }
+
+    .topbar .profile-img {
+        width: 30px;
+        height: 30px;
+    }
+
+    .date-btn {
+        width: 62px;
+    }
+
+    .doc-top {
+        gap: 12px;
+    }
+
+    .doc-name {
+        font-size: 22px;
+    }
+}

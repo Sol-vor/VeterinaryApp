@@ -1,145 +1,38 @@
-﻿<div class="top-row ps-3 navbar navbar-dark">
-    <div class="container-fluid">
-        <a class="navbar-brand" href="/"> ВетКлиника</a>
-    </div>
-</div>
+﻿@using Microsoft.AspNetCore.Components.Authorization
 
-<input type="checkbox" title="Navigation menu" class="navbar-toggler" />
+<div class="topbar">
+    <NavLink class="topbar-link" href="/services">Услуги</NavLink>
+    <NavLink class="topbar-link" href="/doctors">Наши врачи</NavLink>
 
-<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
-    <nav class="nav flex-column">
+    <AuthorizeView Roles="Client">
+        <NavLink class="topbar-link book-link" href="/appointments/book">Записаться</NavLink>
+    </AuthorizeView>
 
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="/" Match="NavLinkMatch.All">
-                <span class="bi bi-house-door-fill-nav-menu" aria-hidden="true"></span> Главная
+    <AuthorizeView Roles="Client">
+        <NavLink class="topbar-link" href="/appointments/my">Медкарта</NavLink>
+    </AuthorizeView>
+    <AuthorizeView Roles="Doctor">
+        <NavLink class="topbar-link" href="/doctor/appointments">Медкарта</NavLink>
+    </AuthorizeView>
+    <AuthorizeView Roles="Admin">
+        <NavLink class="topbar-link" href="/admin/appointments">Медкарта</NavLink>
+    </AuthorizeView>
+
+    <AuthorizeView Roles="Admin">
+        <NavLink class="profile-button" href="/admin/appointments" title="Разделы администратора">
+            <img class="profile-img" src="/img/profile.png" alt="Разделы администратора" />
+        </NavLink>
+    </AuthorizeView>
+    <AuthorizeView Roles="Client,Doctor">
+        <NavLink class="profile-button" href="/my-profile" title="Личный кабинет">
+            <img class="profile-img" src="/img/profile.png" alt="Личный кабинет" />
+        </NavLink>
+    </AuthorizeView>
+    <AuthorizeView>
+        <NotAuthorized>
+            <NavLink class="profile-button" href="/Account/Login" title="Войти">
+                <img class="profile-img" src="/img/profile.png" alt="Войти" />
             </NavLink>
-        </div>
-
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="/services">
-                <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Услуги клиники
-            </NavLink>
-        </div>
-
-        <div class="nav-item px-3">
-            <NavLink class="nav-link" href="/doctors">
-                <span class="bi bi-person-badge-nav-menu" aria-hidden="true"></span> Наши врачи
-            </NavLink>
-        </div>
-
-        @*Раздел клиента *@
-        <AuthorizeView Roles="Client">
-            <div class="nav-section-title">Моя клиника</div>
-
-            <div class="nav-item px-3">
-                <NavLink class="nav-link" href="/appointments/book">
-                    <span class="bi bi-calendar-plus-nav-menu" aria-hidden="true"></span> Записаться на приём
-                </NavLink>
-            </div>
-
-            <div class="nav-item px-3">
-                <NavLink class="nav-link" href="/appointments/my">
-                    <span class="bi bi-calendar-check-nav-menu" aria-hidden="true"></span> Мои записи
-                </NavLink>
-            </div>
-
-            <div class="nav-item px-3">
-                <NavLink class="nav-link" href="/my-pets">
-                    <span class="bi bi-heart-fill-nav-menu" aria-hidden="true"></span> Мои питомцы
-                </NavLink>
-            </div>
-
-        </AuthorizeView>
-
-        @*Раздел врача *@
-        <AuthorizeView Roles="Doctor">
-            <div class="nav-section-title">Врачу</div>
-
-            <div class="nav-item px-3">
-                <NavLink class="nav-link" href="/doctor/appointments">
-                    <span class="bi bi-calendar-check-nav-menu" aria-hidden="true"></span> Мои приёмы
-                </NavLink>
-            </div>
-        </AuthorizeView>
-
-        @* Раздел администратора*@
-        <AuthorizeView Roles="Admin">
-            <div class="nav-section-title">Управление</div>
-
-            <div class="nav-item px-3">
-                <NavLink class="nav-link" href="/admin/species">
-                    <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> Виды животных
-                </NavLink>
-            </div>
-
-            <div class="nav-item px-3">
-                <NavLink class="nav-link" href="/admin/specializations">
-                    <span class="bi bi-clipboard-plus-nav-menu" aria-hidden="true"></span> Специализации
-                </NavLink>
-            </div>
-
-            <div class="nav-item px-3">
-                <NavLink class="nav-link" href="/admin/schedules">
-                    <span class="bi bi-calendar3-nav-menu" aria-hidden="true"></span> Расписание врачей
-                </NavLink>
-            </div>
-
-            <div class="nav-item px-3">
-                <NavLink class="nav-link" href="/admin/absences">
-                    <span class="bi bi-calendar-x-nav-menu" aria-hidden="true"></span> Отсутствия врачей
-                </NavLink>
-            </div>
-
-            <div class="nav-item px-3">
-                <NavLink class="nav-link" href="/admin/appointments">
-                    <span class="bi bi-calendar-check-nav-menu" aria-hidden="true"></span> Записи клиники
-                </NavLink>
-            </div>
-            <div class="nav-item px-3">
-                <NavLink class="nav-link" href="/admin/clients">
-                    <span class="bi bi-person-fill-nav-menu" aria-hidden="true"></span> Клиенты
-                </NavLink>
-            </div>
-        </AuthorizeView>
-
-        <div class="nav-divider"></div>
-
-
-        @* Аккаунт*@
-        <AuthorizeView Roles="Client,Doctor">
-            <div class="nav-item px-3">
-                <NavLink class="nav-link" href="/my-profile">
-                    <span class="bi bi-person-fill-nav-menu" aria-hidden="true"></span> Личный кабинет
-                </NavLink>
-            </div>
-        </AuthorizeView>
-
-        <AuthorizeView>
-            <Authorized>
-                
-                <div class="nav-item px-3">
-                    <form action="/logout" method="post">
-                        <AntiforgeryToken />
-                        <input type="hidden" name="ReturnUrl" value="/" />
-                        <button type="submit" class="nav-link">
-                            <span class="bi bi-arrow-bar-left-nav-menu" aria-hidden="true"></span> Выйти
-                        </button>
-                    </form>
-                </div>
-            </Authorized>
-            <NotAuthorized>
-                <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="/Account/Register">
-                        <span class="bi bi-person-nav-menu" aria-hidden="true"></span> Регистрация
-                    </NavLink>
-                </div>
-                <div class="nav-item px-3">
-                    <NavLink class="nav-link" href="/Account/Login">
-                        <span class="bi bi-person-badge-nav-menu" aria-hidden="true"></span> Вход
-                    </NavLink>
-                </div>
-            </NotAuthorized>
-        </AuthorizeView>
-
-    </nav>
+        </NotAuthorized>
+    </AuthorizeView>
 </div>

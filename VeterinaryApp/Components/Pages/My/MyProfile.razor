@@ -60,7 +60,27 @@ else
                 <div class="card-body">
                     <h5 class="card-title">Учётная запись</h5>
                     <p class="mb-1"><strong>Телефон (логин):</strong> @user.PhoneNumber</p>
-                    <p class="mb-0"><strong>Роль:</strong> @string.Join(", ", roles)</p>
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-body">
+                    <h5 class="card-title">Разделы</h5>
+                    <div class="cabinet-links">
+                        <AuthorizeView Roles="Client">
+                            <a href="/appointments/book">Записаться на приём</a>
+                            <a href="/appointments/my">Мои записи</a>
+                            <a href="/my-pets">Мои питомцы</a>
+                        </AuthorizeView>
+                        <AuthorizeView Roles="Doctor">
+                            <a href="/doctor/appointments">Мои приёмы</a>
+                        </AuthorizeView>
+                    </div>
+                    <form action="/Account/Logout" method="post">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="ReturnUrl" value="/" />
+                        <button type="submit" class="cabinet-logout">Выйти</button>
+                    </form>
                 </div>
             </div>
 
@@ -160,18 +180,6 @@ else
                     <a href="/my-pets" class="btn btn-sm btn-outline-primary">Управление питомцами</a>
                 </div>
             </div>
-            }
-            else
-            {
-                <div class="card mb-3">
-                    <div class="card-body">
-                        <h5 class="card-title">Рабочие разделы</h5>
-                        @if (roles.Contains("Doctor"))
-                        {
-                            <p><a href="/doctor/appointments" class="btn btn-sm btn-outline-primary">Мои приёмы</a></p>
-                        }
-                    </div>
-                </div>
             }
         </div>
     </div>
